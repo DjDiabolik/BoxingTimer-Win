@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 
@@ -10,10 +11,29 @@ namespace BoxingTimer
 {
     public class SettingsForm : Form
     {
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wp, string lp);
+        private const int EM_SETCUEBANNER = 0x1501;
+
+        private static readonly Color ColBg = Color.FromArgb(20, 20, 24);
+        private static readonly Color ColCard = Color.FromArgb(30, 30, 36);
+        private static readonly Color ColCardBorder = Color.FromArgb(52, 52, 60);
+        private static readonly Color ColInput = Color.FromArgb(16, 16, 20);
+        private static readonly Color ColBtn = Color.FromArgb(54, 54, 62);
+        private static readonly Color ColBtnHover = Color.FromArgb(72, 72, 82);
+        private static readonly Color ColAccent = ColorTranslator.FromHtml("#2196f3");
+        private static readonly Color ColAccentText = ColorTranslator.FromHtml("#4fc3f7");
+        private static readonly Color ColMutedText = Color.FromArgb(176, 176, 186);
+
         private readonly bool _isLocked;
-        private TabControl tabs;
-        private FlowLayoutPanel pnlPresets;
-        private FlowLayoutPanel pnlPhases;
+        private Button btnTabSetup;
+        private Button btnTabLab;
+        private Panel tabAccentSetup;
+        private Panel tabAccentLab;
+        private BufferedFlowLayoutPanel setupContainer;
+        private BufferedFlowLayoutPanel labContainer;
+        private BufferedFlowLayoutPanel pnlPresets;
+        private BufferedFlowLayoutPanel pnlPhases;
         private Label lblWorkTime;
         private Label lblCircuitTime;
         private TextBox txtNewPreset;
@@ -24,11 +44,12 @@ namespace BoxingTimer
         {
             _isLocked = isLocked;
             Text = "Impostazioni - BOXING TIMER v7.0.1rev6";
-            Size = new Size(580, 740);
-            MinimumSize = new Size(520, 600);
+            Size = new Size(600, 760);
+            MinimumSize = new Size(570, 620);
             StartPosition = FormStartPosition.CenterParent;
-            BackColor = Color.FromArgb(24, 24, 24);
+            BackColor = ColBg;
             ForeColor = Color.White;
+            DoubleBuffered = true;
 
             loopTestTimer = new Timer { Interval = 1500 };
             loopTestTimer.Tick += (s, e) =>
@@ -46,93 +67,191 @@ namespace BoxingTimer
 
         private void BuildUI()
         {
-            var mainLayout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Padding = new Padding(10) };
+            var mainLayout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                RowCount = 3,
+                ColumnCount = 1,
+                BackColor = ColBg,
+                Padding = new Padding(12, 10, 12, 12)
+            };
+            mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
             mainLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 55));
+            mainLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
 
-            tabs = new TabControl { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
+            // BARRA TAB CUSTOM DARK
+            var tabBar = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1,
+                Margin = new Padding(0, 0, 0, 6),
+                BackColor = Color.FromArgb(14, 14, 18)
+            };
+            tabBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            tabBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
 
-            var tabSetup = new TabPage("ALLENAMENTO & PRESET") { BackColor = Color.FromArgb(24, 24, 24), ForeColor = Color.White, AutoScroll = true };
-            var tabLab = new TabPage("🧪 LABORATORIO (Suoni & Colori)") { BackColor = Color.FromArgb(24, 24, 24), ForeColor = Color.White, AutoScroll = true };
+            var wrapSetup = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 2, 0) };
+            btnTabSetup = CreateTabButton("ALLENAMENTO & PRESET");
+            tabAccentSetup = new Panel { Dock = DockStyle.Bottom, Height = 3, BackColor = ColAccent };
+            wrapSetup.Controls.Add(btnTabSetup);
+            wrapSetup.Controls.Add(tabAccentSetup);
 
-            BuildSetupTab(tabSetup);
-            BuildLabTab(tabLab);
+            var wrapLab = new Panel { Dock = DockStyle.Fill, Margin = new Padding(2, 0, 0, 0) };
+            btnTabLab = CreateTabButton("LABORATORIO (Suoni & Colori)");
+            tabAccentLab = new Panel { Dock = DockStyle.Bottom, Height = 3, BackColor = ColAccent };
+            wrapLab.Controls.Add(btnTabLab);
+            wrapLab.Controls.Add(tabAccentLab);
 
-            tabs.TabPages.Add(tabSetup);
-            tabs.TabPages.Add(tabLab);
+            tabBar.Controls.Add(wrapSetup, 0, 0);
+            tabBar.Controls.Add(wrapLab, 1, 0);
+
+            // CONTENITORE PAGINE (senza doppio scroll)
+            var pageHost = new Panel { Dock = DockStyle.Fill, BackColor = ColBg };
+
+            setupContainer = new BufferedFlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                AutoScroll = true,
+                BackColor = ColBg,
+                Padding = new Padding(4, 6, 4, 8)
+            };
+
+            labContainer = new BufferedFlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                AutoScroll = true,
+                BackColor = ColBg,
+                Padding = new Padding(4, 6, 4, 8)
+            };
+
+            BuildSetupTab(setupContainer);
+            BuildLabTab(labContainer);
+
+            pageHost.Controls.Add(setupContainer);
+            pageHost.Controls.Add(labContainer);
+
+            btnTabSetup.Click += (s, e) => SwitchTab(true);
+            btnTabLab.Click += (s, e) => SwitchTab(false);
+            SwitchTab(true);
 
             var btnClose = new Button
             {
                 Text = "CHIUDI E APPLICA",
                 Dock = DockStyle.Fill,
                 FlatStyle = FlatStyle.Flat,
-                BackColor = ColorTranslator.FromHtml("#2196f3"),
+                BackColor = ColAccent,
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 12f, FontStyle.Bold),
-                Cursor = Cursors.Hand
+                Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Margin = new Padding(0, 8, 0, 0)
             };
             btnClose.FlatAppearance.BorderSize = 0;
+            btnClose.FlatAppearance.MouseOverBackColor = Color.FromArgb(45, 165, 248);
             btnClose.Click += (s, e) => Close();
 
-            mainLayout.Controls.Add(tabs, 0, 0);
-            mainLayout.Controls.Add(btnClose, 0, 1);
+            mainLayout.Controls.Add(tabBar, 0, 0);
+            mainLayout.Controls.Add(pageHost, 0, 1);
+            mainLayout.Controls.Add(btnClose, 0, 2);
             Controls.Add(mainLayout);
         }
 
-        private void BuildSetupTab(TabPage page)
+        private Button CreateTabButton(string text)
         {
-            var container = new FlowLayoutPanel
+            var b = new Button
             {
+                Text = text,
                 Dock = DockStyle.Fill,
-                FlowDirection = FlowDirection.TopDown,
-                WrapContents = false,
-                AutoScroll = true,
-                Padding = new Padding(8)
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                TabStop = false
             };
+            b.FlatAppearance.BorderSize = 0;
+            return b;
+        }
 
+        private void SwitchTab(bool showSetup)
+        {
+            setupContainer.Visible = showSetup;
+            labContainer.Visible = !showSetup;
+
+            btnTabSetup.BackColor = showSetup ? ColCard : Color.FromArgb(16, 16, 20);
+            btnTabSetup.ForeColor = showSetup ? Color.White : ColMutedText;
+            tabAccentSetup.Visible = showSetup;
+
+            btnTabLab.BackColor = !showSetup ? ColCard : Color.FromArgb(16, 16, 20);
+            btnTabLab.ForeColor = !showSetup ? Color.White : ColMutedText;
+            tabAccentLab.Visible = !showSetup;
+        }
+
+        private void BuildSetupTab(FlowLayoutPanel container)
+        {
             if (_isLocked)
             {
-                var lblLock = new Label
+                var lblLock = new CardPanel
+                {
+                    Width = 520,
+                    Height = 64,
+                    BackColor = Color.FromArgb(56, 46, 16),
+                    BorderColor = Color.FromArgb(160, 130, 30),
+                    Margin = new Padding(0, 4, 0, 12)
+                };
+                var lblText = new Label
                 {
                     Text = "⚠ Timer in corso. Ferma e resetta il timer per modificare preset o struttura.",
-                    AutoSize = false,
-                    Width = 500,
-                    Height = 55,
-                    BackColor = Color.FromArgb(60, 50, 15),
+                    Dock = DockStyle.Fill,
                     ForeColor = Color.Gold,
                     TextAlign = ContentAlignment.MiddleCenter,
-                    Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                    Margin = new Padding(0, 0, 0, 12)
+                    Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
                 };
+                lblLock.Controls.Add(lblText);
                 container.Controls.Add(lblLock);
-                page.Controls.Add(container);
                 return;
             }
 
             // SEZIONE PRESET
             container.Controls.Add(CreateSectionHeader("PRESET ALLENAMENTO"));
 
-            pnlPresets = new FlowLayoutPanel
+            pnlPresets = new BufferedFlowLayoutPanel
             {
                 FlowDirection = FlowDirection.TopDown,
                 WrapContents = false,
                 AutoSize = true,
-                Width = 500
+                Width = 520,
+                Margin = new Padding(0)
             };
             container.Controls.Add(pnlPresets);
 
-            var newPresetRow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, Width = 500, Height = 38, Margin = new Padding(0, 6, 0, 6) };
-            txtNewPreset = new TextBox { Width = 380, Font = new Font("Segoe UI", 10.5f), BackColor = Color.FromArgb(40, 40, 40), ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
-            var btnSavePreset = CreateMiniBtn("SALVA", Color.FromArgb(68, 68, 68), 100, 30);
+            var newPresetRow = new Panel { Width = 520, Height = 36, Margin = new Padding(0, 6, 0, 8) };
+            txtNewPreset = new TextBox
+            {
+                Location = new Point(0, 4),
+                Width = 412,
+                Font = new Font("Segoe UI", 10.5f),
+                BackColor = ColInput,
+                ForeColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle
+            };
+            SetPlaceholder(txtNewPreset, "Nome nuovo preset...");
+
+            var btnSavePreset = CreateMiniBtn("SALVA", ColBtn, 100, 32);
+            btnSavePreset.Location = new Point(420, 2);
             btnSavePreset.Click += (s, e) => SaveCurrentAsPreset();
             newPresetRow.Controls.Add(txtNewPreset);
             newPresetRow.Controls.Add(btnSavePreset);
             container.Controls.Add(newPresetRow);
 
-            var backupRow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, Width = 500, Height = 38, Margin = new Padding(0, 0, 0, 14) };
-            var btnBackup = CreateMiniBtn("⬇ BACKUP COMPLETO", Color.FromArgb(68, 68, 68), 240, 32);
+            var backupRow = new Panel { Width = 520, Height = 36, Margin = new Padding(0, 0, 0, 14) };
+            var btnBackup = CreateMiniBtn("⬇ BACKUP COMPLETO", ColBtn, 255, 34);
+            btnBackup.Location = new Point(0, 0);
             btnBackup.Click += (s, e) => ExportFullBackup();
-            var btnImport = CreateMiniBtn("⬆ IMPORTA JSON", Color.FromArgb(68, 68, 68), 240, 32);
+            var btnImport = CreateMiniBtn("⬆ IMPORTA JSON", ColBtn, 255, 34);
+            btnImport.Location = new Point(265, 0);
             btnImport.Click += (s, e) => ImportJsonData();
             backupRow.Controls.Add(btnBackup);
             backupRow.Controls.Add(btnImport);
@@ -141,26 +260,53 @@ namespace BoxingTimer
             // SEZIONE STRUTTURA
             container.Controls.Add(CreateSectionHeader("STRUTTURA CIRCUITO"));
 
-            var statsPanel = new Panel { Width = 500, Height = 48, BackColor = Color.FromArgb(34, 34, 34), Padding = new Padding(8), Margin = new Padding(0, 0, 0, 10) };
-            lblWorkTime = new Label { Text = "TEMPO LAVORO: 00:00", Dock = DockStyle.Left, Width = 230, TextAlign = ContentAlignment.MiddleLeft, ForeColor = ColorTranslator.FromHtml("#2196f3") };
-            lblCircuitTime = new Label { Text = "TEMPO CIRCUITO: 00:00", Dock = DockStyle.Right, Width = 230, TextAlign = ContentAlignment.MiddleRight, ForeColor = ColorTranslator.FromHtml("#2196f3") };
+            var statsPanel = new CardPanel
+            {
+                Width = 520,
+                Height = 44,
+                BackColor = ColCard,
+                BorderColor = ColCardBorder,
+                Padding = new Padding(12, 0, 12, 0),
+                Margin = new Padding(0, 0, 0, 10)
+            };
+            lblWorkTime = new Label
+            {
+                Text = "TEMPO LAVORO: 00:00",
+                Dock = DockStyle.Left,
+                Width = 240,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = ColAccentText
+            };
+            lblCircuitTime = new Label
+            {
+                Text = "TEMPO CIRCUITO: 00:00",
+                Dock = DockStyle.Right,
+                Width = 240,
+                TextAlign = ContentAlignment.MiddleRight,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = ColAccentText
+            };
             statsPanel.Controls.Add(lblWorkTime);
             statsPanel.Controls.Add(lblCircuitTime);
             container.Controls.Add(statsPanel);
 
-            pnlPhases = new FlowLayoutPanel
+            pnlPhases = new BufferedFlowLayoutPanel
             {
                 FlowDirection = FlowDirection.TopDown,
                 WrapContents = false,
                 AutoSize = true,
-                Width = 500
+                Width = 520,
+                Margin = new Padding(0)
             };
             container.Controls.Add(pnlPhases);
 
-            var btnAddPhase = CreateMiniBtn("+ AGGIUNGI FASE", Color.FromArgb(68, 68, 68), 500, 40);
-            btnAddPhase.Margin = new Padding(0, 8, 0, 20);
+            var btnAddPhase = CreateMiniBtn("+ AGGIUNGI FASE", ColBtn, 520, 40);
+            btnAddPhase.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+            btnAddPhase.Margin = new Padding(0, 8, 0, 16);
             btnAddPhase.Click += (s, e) =>
             {
+                bool wasDirty = StorageManager.PresetDirty;
                 StorageManager.CurrentConfig.Phases.Add(new PhaseConfig
                 {
                     Type = "fight",
@@ -171,18 +317,23 @@ namespace BoxingTimer
                 });
                 StorageManager.Save();
                 RenderPhases();
-                RenderPresets();
+                if (!wasDirty && StorageManager.PresetDirty) RenderPresets();
             };
             container.Controls.Add(btnAddPhase);
 
-            page.Controls.Add(container);
             RenderPresets();
             RenderPhases();
         }
 
         private void RenderPresets()
         {
+            if (pnlPresets == null) return;
+
+            Point scrollPos = GetScrollPos(setupContainer);
+            setupContainer.SuspendLayout();
+            pnlPresets.SuspendLayout();
             pnlPresets.Controls.Clear();
+
             var sorted = StorageManager.Presets.Keys.OrderBy(k => k, StringComparer.CurrentCultureIgnoreCase).ToList();
 
             foreach (var name in sorted)
@@ -190,17 +341,21 @@ namespace BoxingTimer
                 bool isActive = StorageManager.LastLoadedPreset == name;
                 bool isDirty = isActive && StorageManager.PresetDirty;
 
-                var row = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, Width = 500, Height = 36, Margin = new Padding(0, 2, 0, 2) };
+                var row = new Panel { Width = 520, Height = 36, Margin = new Padding(0, 2, 0, 2) };
 
-                string display = name + (isDirty ? " *" : "");
-                var btnLoad = CreateMiniBtn(display, isActive ? Color.FromArgb(33, 90, 140) : Color.FromArgb(50, 50, 50), isDirty ? 310 : 352, 32);
+                string display = "  " + name + (isDirty ? " *" : "");
+                int loadWidth = isDirty ? 330 : 394;
+
+                var btnLoad = CreateMiniBtn(display, isActive ? Color.FromArgb(30, 88, 140) : Color.FromArgb(42, 42, 50), loadWidth, 32);
+                btnLoad.Location = new Point(0, 2);
                 btnLoad.TextAlign = ContentAlignment.MiddleLeft;
                 btnLoad.Click += (s, e) => LoadPreset(name);
                 row.Controls.Add(btnLoad);
 
                 if (isDirty)
                 {
-                    var btnOverwrite = CreateMiniBtn("💾", ColorTranslator.FromHtml("#2196f3"), 38, 32);
+                    var btnOverwrite = CreateMiniBtn("SALVA", ColAccent, 58, 32);
+                    btnOverwrite.Location = new Point(336, 2);
                     btnOverwrite.Click += (s, e) =>
                     {
                         StorageManager.Presets[name] = StorageManager.Clone(StorageManager.CurrentConfig);
@@ -211,13 +366,17 @@ namespace BoxingTimer
                     row.Controls.Add(btnOverwrite);
                 }
 
-                var btnExp = CreateMiniBtn("📤", Color.FromArgb(68, 68, 68), 38, 32);
+                var btnExp = CreateMiniBtn("⬇", ColBtn, 36, 32);
+                btnExp.Location = new Point(400, 2);
                 btnExp.Click += (s, e) => ExportSinglePreset(name);
 
-                var btnRen = CreateMiniBtn("✎", Color.FromArgb(68, 68, 68), 38, 32);
+                var btnRen = CreateMiniBtn("✎", ColBtn, 36, 32);
+                btnRen.Location = new Point(442, 2);
                 btnRen.Click += (s, e) => RenamePreset(name);
 
-                var btnDel = CreateMiniBtn("✕", Color.FromArgb(183, 28, 28), 38, 32);
+                var btnDel = CreateMiniBtn("✕", Color.FromArgb(175, 36, 36), 36, 32);
+                btnDel.Location = new Point(484, 2);
+                btnDel.FlatAppearance.MouseOverBackColor = Color.FromArgb(205, 50, 50);
                 btnDel.Click += (s, e) => DeletePreset(name);
 
                 row.Controls.Add(btnExp);
@@ -226,11 +385,21 @@ namespace BoxingTimer
 
                 pnlPresets.Controls.Add(row);
             }
+
+            pnlPresets.ResumeLayout(true);
+            setupContainer.ResumeLayout(true);
+            RestoreScrollPos(setupContainer, scrollPos);
         }
 
         private void RenderPhases()
         {
+            if (pnlPhases == null) return;
+
+            Point scrollPos = GetScrollPos(setupContainer);
+            setupContainer.SuspendLayout();
+            pnlPhases.SuspendLayout();
             pnlPhases.Controls.Clear();
+
             var phases = StorageManager.CurrentConfig.Phases;
 
             for (int i = 0; i < phases.Count; i++)
@@ -238,48 +407,53 @@ namespace BoxingTimer
                 int idx = i;
                 var p = phases[idx];
                 bool isFight = p.Type == "fight";
+                bool randOn = isFight && p.Random != null && p.Random.Active;
 
-                var card = new Panel
+                var card = new CardPanel
                 {
-                    Width = 500,
-                    Height = isFight ? (p.Random != null && p.Random.Active ? 148 : 112) : 112,
-                    BackColor = Color.FromArgb(34, 34, 34),
-                    Margin = new Padding(0, 0, 0, 8),
-                    Padding = new Padding(6)
+                    Width = 520,
+                    Height = randOn ? 160 : 122,
+                    BackColor = ColCard,
+                    BorderColor = ColCardBorder,
+                    Margin = new Padding(0, 0, 0, 10)
                 };
 
                 // Riga 1: Ordine, Etichetta, Tipo, Clona, Elimina
-                var btnUp = CreateMiniBtn("▲", Color.FromArgb(68, 68, 68), 28, 28);
-                btnUp.Location = new Point(6, 6);
+                var btnUp = CreateMiniBtn("▲", ColBtn, 28, 28);
+                btnUp.Location = new Point(10, 10);
                 btnUp.Enabled = idx > 0;
                 btnUp.Click += (s, e) => MovePhase(idx, -1);
 
-                var btnDown = CreateMiniBtn("▼", Color.FromArgb(68, 68, 68), 28, 28);
-                btnDown.Location = new Point(36, 6);
+                var btnDown = CreateMiniBtn("▼", ColBtn, 28, 28);
+                btnDown.Location = new Point(42, 10);
                 btnDown.Enabled = idx < phases.Count - 1;
                 btnDown.Click += (s, e) => MovePhase(idx, 1);
 
                 var txtLabel = new TextBox
                 {
                     Text = p.Label ?? "",
-                    Location = new Point(70, 8),
-                    Width = 265,
-                    BackColor = Color.FromArgb(18, 18, 18),
+                    Location = new Point(78, 12),
+                    Width = 236,
+                    Font = new Font("Segoe UI", 9.5f),
+                    BackColor = ColInput,
                     ForeColor = Color.White,
                     BorderStyle = BorderStyle.FixedSingle
                 };
+                SetPlaceholder(txtLabel, isFight ? "COMBATTI!" : "RIPOSO");
                 txtLabel.TextChanged += (s, e) =>
                 {
+                    bool wasDirty = StorageManager.PresetDirty;
                     p.Label = txtLabel.Text;
                     StorageManager.Save();
-                    RenderPresets();
+                    if (!wasDirty && StorageManager.PresetDirty) RenderPresets();
                 };
 
-                var btnType = CreateMiniBtn(isFight ? "LAVORO" : "RIPOSO",
-                    ColorTranslator.FromHtml(isFight ? StorageManager.CurrentConfig.Theme.Fight : StorageManager.CurrentConfig.Theme.Rest), 76, 28);
-                btnType.Location = new Point(341, 6);
+                Color typeColor = SafeHtmlColor(isFight ? StorageManager.CurrentConfig.Theme.Fight : StorageManager.CurrentConfig.Theme.Rest, ColBtn);
+                var btnType = CreateMiniBtn(isFight ? "LAVORO" : "RIPOSO", typeColor, 82, 28);
+                btnType.Location = new Point(322, 10);
                 btnType.Click += (s, e) =>
                 {
+                    bool wasDirty = StorageManager.PresetDirty;
                     if (p.Type == "fight")
                     {
                         p.Type = "rest";
@@ -293,48 +467,51 @@ namespace BoxingTimer
                     }
                     StorageManager.Save();
                     RenderPhases();
-                    RenderPresets();
+                    if (!wasDirty && StorageManager.PresetDirty) RenderPresets();
                 };
 
-                var btnClone = CreateMiniBtn("📄", Color.FromArgb(68, 68, 68), 32, 28);
-                btnClone.Location = new Point(422, 6);
+                var btnClone = CreateMiniBtn("COPIA", ColBtn, 58, 28);
+                btnClone.Location = new Point(412, 10);
                 btnClone.Click += (s, e) =>
                 {
+                    bool wasDirty = StorageManager.PresetDirty;
                     phases.Insert(idx + 1, StorageManager.Clone(p));
                     StorageManager.Save();
                     RenderPhases();
-                    RenderPresets();
+                    if (!wasDirty && StorageManager.PresetDirty) RenderPresets();
                 };
 
-                var btnDel = CreateMiniBtn("✕", Color.FromArgb(68, 68, 68), 32, 28);
-                btnDel.Location = new Point(458, 6);
+                var btnDel = CreateMiniBtn("✕", ColBtn, 34, 28);
+                btnDel.Location = new Point(476, 10);
                 btnDel.Enabled = phases.Count > 1;
                 btnDel.Click += (s, e) =>
                 {
                     if (phases.Count > 1)
                     {
+                        bool wasDirty = StorageManager.PresetDirty;
                         phases.RemoveAt(idx);
                         StorageManager.Save();
                         RenderPhases();
-                        RenderPresets();
+                        if (!wasDirty && StorageManager.PresetDirty) RenderPresets();
                     }
                 };
 
                 // Riga 2: Durata
-                var lblDur = new Label { Text = "Durata fase:", Location = new Point(8, 44), AutoSize = true, ForeColor = Color.LightGray };
-                var numMin = new NumericUpDown { Minimum = 0, Maximum = 99, Value = Math.Min(99, p.Dur / 60), Width = 55, Location = new Point(310, 41), BackColor = Color.FromArgb(18, 18, 18), ForeColor = Color.White };
-                var lblM = new Label { Text = "m :", Location = new Point(370, 44), AutoSize = true };
-                var numSec = new NumericUpDown { Minimum = 0, Maximum = 59, Value = p.Dur % 60, Width = 55, Location = new Point(398, 41), BackColor = Color.FromArgb(18, 18, 18), ForeColor = Color.White };
-                var lblS = new Label { Text = "s", Location = new Point(458, 44), AutoSize = true };
+                var lblDur = new Label { Text = "Durata fase:", Location = new Point(10, 52), AutoSize = true, ForeColor = ColMutedText, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+                var numMin = CreateDarkNumeric(0, 99, p.Dur / 60, 58, 310, 49);
+                var lblM = new Label { Text = "m :", Location = new Point(373, 52), AutoSize = true, ForeColor = ColMutedText, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+                var numSec = CreateDarkNumeric(0, 59, p.Dur % 60, 58, 403, 49);
+                var lblS = new Label { Text = "s", Location = new Point(466, 52), AutoSize = true, ForeColor = ColMutedText, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
 
                 EventHandler durChanged = (s, e) =>
                 {
                     int tot = (int)numMin.Value * 60 + (int)numSec.Value;
                     if (tot < 1) { tot = 1; numSec.Value = 1; }
+                    bool wasDirty = StorageManager.PresetDirty;
                     p.Dur = tot;
                     StorageManager.Save();
                     CalculateTotals();
-                    RenderPresets();
+                    if (!wasDirty && StorageManager.PresetDirty) RenderPresets();
                 };
                 numMin.ValueChanged += durChanged;
                 numSec.ValueChanged += durChanged;
@@ -345,27 +522,28 @@ namespace BoxingTimer
                 if (isFight)
                 {
                     bool tickOn = p.TickEnd != null && p.TickEnd.Active;
-                    var btnTick = CreateMiniBtn($"⏱ TICK 3-2-1 {(tickOn ? "ON" : "OFF")}", tickOn ? ColorTranslator.FromHtml("#2196f3") : Color.FromArgb(51, 51, 51), 236, 28);
-                    btnTick.Location = new Point(6, 74);
+                    var btnTick = CreateMiniBtn($"TICK 3-2-1: {(tickOn ? "ON" : "OFF")}", tickOn ? ColAccent : Color.FromArgb(44, 44, 52), 245, 30);
+                    btnTick.Location = new Point(10, 84);
                     btnTick.Click += (s, e) =>
                     {
+                        bool wasDirty = StorageManager.PresetDirty;
                         if (p.TickEnd == null) p.TickEnd = new ToggleConfig();
                         p.TickEnd.Active = !p.TickEnd.Active;
                         StorageManager.Save();
                         RenderPhases();
-                        RenderPresets();
+                        if (!wasDirty && StorageManager.PresetDirty) RenderPresets();
                     };
 
-                    bool randOn = p.Random != null && p.Random.Active;
-                    var btnRand = CreateMiniBtn($"⚡ SCATTI {(randOn ? "ON" : "OFF")}", randOn ? ColorTranslator.FromHtml("#2196f3") : Color.FromArgb(51, 51, 51), 236, 28);
-                    btnRand.Location = new Point(252, 74);
+                    var btnRand = CreateMiniBtn($"⚡ SCATTI: {(randOn ? "ON" : "OFF")}", randOn ? ColAccent : Color.FromArgb(44, 44, 52), 245, 30);
+                    btnRand.Location = new Point(265, 84);
                     btnRand.Click += (s, e) =>
                     {
+                        bool wasDirty = StorageManager.PresetDirty;
                         if (p.Random == null) p.Random = new RandomConfig { Min = 5, Max = 10 };
                         p.Random.Active = !p.Random.Active;
                         StorageManager.Save();
                         RenderPhases();
-                        RenderPresets();
+                        if (!wasDirty && StorageManager.PresetDirty) RenderPresets();
                     };
 
                     card.Controls.Add(btnTick);
@@ -373,24 +551,26 @@ namespace BoxingTimer
 
                     if (randOn)
                     {
-                        var lblInt = new Label { Text = "Intervallo scatti (sec):", Location = new Point(8, 112), AutoSize = true, ForeColor = Color.LightGray };
-                        var numRMin = new NumericUpDown { Minimum = 1, Maximum = 999, Value = Math.Max(1, p.Random.Min), Width = 60, Location = new Point(310, 109), BackColor = Color.FromArgb(18, 18, 18), ForeColor = Color.White };
-                        var lblDash = new Label { Text = "-", Location = new Point(376, 112), AutoSize = true };
-                        var numRMax = new NumericUpDown { Minimum = 1, Maximum = 999, Value = Math.Max(1, p.Random.Max), Width = 60, Location = new Point(392, 109), BackColor = Color.FromArgb(18, 18, 18), ForeColor = Color.White };
+                        var lblInt = new Label { Text = "Intervallo scatti (sec):", Location = new Point(10, 125), AutoSize = true, ForeColor = ColMutedText, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+                        var numRMin = CreateDarkNumeric(1, 999, Math.Max(1, p.Random.Min), 64, 362, 122);
+                        var lblDash = new Label { Text = "-", Location = new Point(432, 125), AutoSize = true, ForeColor = ColMutedText, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+                        var numRMax = CreateDarkNumeric(1, 999, Math.Max(1, p.Random.Max), 64, 446, 122);
 
                         numRMin.ValueChanged += (s, e) =>
                         {
                             if (numRMin.Value > numRMax.Value) numRMax.Value = numRMin.Value;
+                            bool wasDirty = StorageManager.PresetDirty;
                             p.Random.Min = (int)numRMin.Value;
                             StorageManager.Save();
-                            RenderPresets();
+                            if (!wasDirty && StorageManager.PresetDirty) RenderPresets();
                         };
                         numRMax.ValueChanged += (s, e) =>
                         {
                             if (numRMax.Value < numRMin.Value) numRMin.Value = numRMax.Value;
+                            bool wasDirty = StorageManager.PresetDirty;
                             p.Random.Max = (int)numRMax.Value;
                             StorageManager.Save();
-                            RenderPresets();
+                            if (!wasDirty && StorageManager.PresetDirty) RenderPresets();
                         };
 
                         card.Controls.AddRange(new Control[] { lblInt, numRMin, lblDash, numRMax });
@@ -399,15 +579,16 @@ namespace BoxingTimer
                 else
                 {
                     bool warnOn = p.Warning != null && p.Warning.Active;
-                    var btnWarn = CreateMiniBtn($"🔔 FUORI SECONDI {(warnOn ? "ON" : "OFF")}", warnOn ? ColorTranslator.FromHtml("#2196f3") : Color.FromArgb(51, 51, 51), 482, 28);
-                    btnWarn.Location = new Point(6, 74);
+                    var btnWarn = CreateMiniBtn($"FUORI SECONDI (10s): {(warnOn ? "ON" : "OFF")}", warnOn ? ColAccent : Color.FromArgb(44, 44, 52), 500, 30);
+                    btnWarn.Location = new Point(10, 84);
                     btnWarn.Click += (s, e) =>
                     {
+                        bool wasDirty = StorageManager.PresetDirty;
                         if (p.Warning == null) p.Warning = new ToggleConfig();
                         p.Warning.Active = !p.Warning.Active;
                         StorageManager.Save();
                         RenderPhases();
-                        RenderPresets();
+                        if (!wasDirty && StorageManager.PresetDirty) RenderPresets();
                     };
                     card.Controls.Add(btnWarn);
                 }
@@ -416,6 +597,10 @@ namespace BoxingTimer
             }
 
             CalculateTotals();
+
+            pnlPhases.ResumeLayout(true);
+            setupContainer.ResumeLayout(true);
+            RestoreScrollPos(setupContainer, scrollPos);
         }
 
         private void MovePhase(int idx, int dir)
@@ -423,16 +608,18 @@ namespace BoxingTimer
             var list = StorageManager.CurrentConfig.Phases;
             int target = idx + dir;
             if (target < 0 || target >= list.Count) return;
+            bool wasDirty = StorageManager.PresetDirty;
             var temp = list[idx];
             list[idx] = list[target];
             list[target] = temp;
             StorageManager.Save();
             RenderPhases();
-            RenderPresets();
+            if (!wasDirty && StorageManager.PresetDirty) RenderPresets();
         }
 
         private void CalculateTotals()
         {
+            if (lblWorkTime == null || lblCircuitTime == null) return;
             int work = 0, total = 0;
             foreach (var p in StorageManager.CurrentConfig.Phases)
             {
@@ -614,16 +801,15 @@ namespace BoxingTimer
             }
         }
 
-        private void BuildLabTab(TabPage page)
+        private void BuildLabTab(FlowLayoutPanel container)
         {
             var cfg = StorageManager.CurrentConfig;
-            var container = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(8) };
 
             // MASTER VOLUME
-            var volBox = new Panel { Width = 500, Height = 85, BackColor = Color.FromArgb(34, 34, 34), Padding = new Padding(10), Margin = new Padding(0, 0, 0, 10) };
-            var lblVolTitle = new Label { Text = $"VOLUME MASTER: {(int)Math.Round(cfg.Volume * 100)}%", Location = new Point(10, 10), AutoSize = true, ForeColor = ColorTranslator.FromHtml("#2196f3") };
-            var btnLoop = CreateMiniBtn("▶ LOOP TEST", ColorTranslator.FromHtml("#2196f3"), 120, 28);
-            btnLoop.Location = new Point(365, 6);
+            var volBox = new CardPanel { Width = 520, Height = 92, BackColor = ColCard, BorderColor = ColCardBorder, Margin = new Padding(0, 4, 0, 10) };
+            var lblVolTitle = new Label { Text = $"VOLUME MASTER: {(int)Math.Round(cfg.Volume * 100)}%", Location = new Point(12, 12), AutoSize = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), ForeColor = ColAccentText };
+            var btnLoop = CreateMiniBtn("▶ LOOP TEST", ColAccent, 120, 28);
+            btnLoop.Location = new Point(388, 8);
             btnLoop.Click += (s, e) =>
             {
                 if (loopTestTimer.Enabled)
@@ -639,7 +825,7 @@ namespace BoxingTimer
                 }
             };
 
-            var trkMaster = new TrackBar { Minimum = 0, Maximum = 100, Value = (int)Math.Round(cfg.Volume * 100), Width = 475, Location = new Point(10, 38), TickStyle = TickStyle.None };
+            var trkMaster = new TrackBar { Minimum = 0, Maximum = 100, Value = Math.Max(0, Math.Min(100, (int)Math.Round(cfg.Volume * 100))), Width = 496, Location = new Point(12, 44), TickStyle = TickStyle.None, BackColor = ColCard };
             trkMaster.Scroll += (s, e) =>
             {
                 cfg.Volume = trkMaster.Value / 100.0;
@@ -651,9 +837,9 @@ namespace BoxingTimer
             container.Controls.Add(volBox);
 
             // COLORI TEMA
-            var colBox = new Panel { Width = 500, Height = 125, BackColor = Color.FromArgb(34, 34, 34), Padding = new Padding(10), Margin = new Padding(0, 0, 0, 10) };
-            var btnColFight = CreateMiniBtn("Colore LAVORO", ColorTranslator.FromHtml(cfg.Theme.Fight), 230, 35);
-            btnColFight.Location = new Point(10, 10);
+            var colBox = new CardPanel { Width = 520, Height = 108, BackColor = ColCard, BorderColor = ColCardBorder, Margin = new Padding(0, 0, 0, 10) };
+            var btnColFight = CreateMiniBtn("Colore LAVORO", SafeHtmlColor(cfg.Theme.Fight, ColBtn), 242, 36);
+            btnColFight.Location = new Point(12, 12);
             btnColFight.Click += (s, e) =>
             {
                 using (var cd = new ColorDialog { Color = btnColFight.BackColor })
@@ -668,8 +854,8 @@ namespace BoxingTimer
                 }
             };
 
-            var btnColRest = CreateMiniBtn("Colore RIPOSO", ColorTranslator.FromHtml(cfg.Theme.Rest), 230, 35);
-            btnColRest.Location = new Point(255, 10);
+            var btnColRest = CreateMiniBtn("Colore RIPOSO", SafeHtmlColor(cfg.Theme.Rest, ColBtn), 242, 36);
+            btnColRest.Location = new Point(266, 12);
             btnColRest.Click += (s, e) =>
             {
                 using (var cd = new ColorDialog { Color = btnColRest.BackColor })
@@ -684,13 +870,13 @@ namespace BoxingTimer
                 }
             };
 
-            var btnResetCol = CreateMiniBtn("↺ Ripristina Colori Default", Color.FromArgb(68, 68, 68), 475, 32);
-            btnResetCol.Location = new Point(10, 65);
+            var btnResetCol = CreateMiniBtn("↺ Ripristina Colori Default", ColBtn, 496, 32);
+            btnResetCol.Location = new Point(12, 60);
             btnResetCol.Click += (s, e) =>
             {
                 cfg.Theme = ThemeConfig.CreateDefault();
-                btnColFight.BackColor = ColorTranslator.FromHtml(cfg.Theme.Fight);
-                btnColRest.BackColor = ColorTranslator.FromHtml(cfg.Theme.Rest);
+                btnColFight.BackColor = SafeHtmlColor(cfg.Theme.Fight, ColBtn);
+                btnColRest.BackColor = SafeHtmlColor(cfg.Theme.Rest, ColBtn);
                 StorageManager.Save(true);
                 RenderPhases();
             };
@@ -702,39 +888,39 @@ namespace BoxingTimer
             container.Controls.Add(CreateSoundChannelPanel("TICK", cfg.Audio.Tick, () => AudioEngine.Tick()));
             container.Controls.Add(CreateSoundChannelPanel("SCATTO", cfg.Audio.Sprint, () => AudioEngine.Sprint()));
 
-            var btnResetAudio = CreateMiniBtn("↺ Ripristina Suoni Default", Color.FromArgb(68, 68, 68), 500, 36);
-            btnResetAudio.Margin = new Padding(0, 4, 0, 20);
+            var btnResetAudio = CreateMiniBtn("↺ Ripristina Suoni Default", ColBtn, 520, 38);
+            btnResetAudio.Margin = new Padding(0, 4, 0, 16);
             btnResetAudio.Click += (s, e) =>
             {
                 cfg.Audio = AudioSettings.CreateDefault();
                 AudioEngine.RegenerateBuffers();
                 StorageManager.Save(true);
-                page.Controls.Clear();
-                BuildLabTab(page);
+                labContainer.SuspendLayout();
+                labContainer.Controls.Clear();
+                BuildLabTab(labContainer);
+                labContainer.ResumeLayout(true);
             };
             container.Controls.Add(btnResetAudio);
-
-            page.Controls.Add(container);
         }
 
         private Panel CreateSoundChannelPanel(string title, SoundChannelConfig ch, Action testAction)
         {
-            var pnl = new Panel { Width = 500, Height = 115, BackColor = Color.FromArgb(34, 34, 34), Padding = new Padding(10), Margin = new Padding(0, 0, 0, 8) };
-            var lblTitle = new Label { Text = title, Location = new Point(10, 10), AutoSize = true, ForeColor = ColorTranslator.FromHtml("#2196f3") };
+            var pnl = new CardPanel { Width = 520, Height = 122, BackColor = ColCard, BorderColor = ColCardBorder, Margin = new Padding(0, 0, 0, 10) };
+            var lblTitle = new Label { Text = title, Location = new Point(12, 12), AutoSize = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), ForeColor = ColAccentText };
 
-            var btnTest = CreateMiniBtn("▶ TEST", ColorTranslator.FromHtml("#2196f3"), 85, 26);
-            btnTest.Location = new Point(400, 6);
+            var btnTest = CreateMiniBtn("▶ TEST", ColAccent, 90, 28);
+            btnTest.Location = new Point(418, 8);
             btnTest.Click += (s, e) => testAction();
 
-            var cmbWave = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(10, 40), Width = 100, BackColor = Color.FromArgb(18, 18, 18), ForeColor = Color.White };
+            var cmbWave = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(12, 46), Width = 105, BackColor = ColInput, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
             cmbWave.Items.AddRange(new object[] { "square", "sine", "sawtooth", "triangle" });
             cmbWave.SelectedItem = ch.Type;
 
-            var trkFreq = new TrackBar { Minimum = 100, Maximum = 1500, Value = Math.Max(100, Math.Min(1500, ch.Freq)), Width = 300, Location = new Point(120, 38), TickStyle = TickStyle.None };
-            var lblFreq = new Label { Text = $"{ch.Freq} Hz", Location = new Point(425, 42), AutoSize = true };
+            var trkFreq = new TrackBar { Minimum = 100, Maximum = 1500, Value = Math.Max(100, Math.Min(1500, ch.Freq)), Width = 310, Location = new Point(125, 44), TickStyle = TickStyle.None, BackColor = ColCard };
+            var lblFreq = new Label { Text = $"{ch.Freq} Hz", Location = new Point(442, 48), AutoSize = true, ForeColor = Color.White };
 
-            var lblVol = new Label { Text = $"Vol: {(int)Math.Round(ch.Vol * 100)}%", Location = new Point(10, 80), AutoSize = true };
-            var trkVol = new TrackBar { Minimum = 0, Maximum = 100, Value = (int)Math.Round(ch.Vol * 100), Width = 370, Location = new Point(110, 74), TickStyle = TickStyle.None };
+            var lblVol = new Label { Text = $"Vol: {(int)Math.Round(ch.Vol * 100)}%", Location = new Point(12, 86), AutoSize = true, ForeColor = ColMutedText };
+            var trkVol = new TrackBar { Minimum = 0, Maximum = 100, Value = Math.Max(0, Math.Min(100, (int)Math.Round(ch.Vol * 100))), Width = 383, Location = new Point(125, 80), TickStyle = TickStyle.None, BackColor = ColCard };
 
             cmbWave.SelectedIndexChanged += (s, e) =>
             {
@@ -767,9 +953,9 @@ namespace BoxingTimer
             {
                 Text = text,
                 AutoSize = true,
-                ForeColor = ColorTranslator.FromHtml("#2196f3"),
-                Font = new Font("Segoe UI", 11f, FontStyle.Bold),
-                Margin = new Padding(0, 4, 0, 8)
+                ForeColor = ColAccentText,
+                Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
+                Margin = new Padding(0, 6, 0, 8)
             };
         }
 
@@ -784,22 +970,104 @@ namespace BoxingTimer
                 BackColor = bg,
                 ForeColor = Color.White,
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-                Cursor = Cursors.Hand
+                Cursor = Cursors.Hand,
+                TabStop = false
             };
             b.FlatAppearance.BorderSize = 0;
+            if (bg == ColBtn)
+                b.FlatAppearance.MouseOverBackColor = ColBtnHover;
             return b;
+        }
+
+        private NumericUpDown CreateDarkNumeric(decimal min, decimal max, decimal value, int width, int x, int y)
+        {
+            var num = new NumericUpDown
+            {
+                Minimum = min,
+                Maximum = max,
+                Value = Math.Max(min, Math.Min(max, value)),
+                Width = width,
+                Location = new Point(x, y),
+                BackColor = ColInput,
+                ForeColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                TextAlign = HorizontalAlignment.Center
+            };
+            foreach (Control c in num.Controls)
+            {
+                c.BackColor = ColInput;
+                c.ForeColor = Color.White;
+            }
+            return num;
+        }
+
+        private static void SetPlaceholder(TextBox tb, string text)
+        {
+            void Apply()
+            {
+                if (tb.IsHandleCreated && !tb.IsDisposed)
+                    SendMessage(tb.Handle, EM_SETCUEBANNER, (IntPtr)1, text);
+            }
+            if (tb.IsHandleCreated) Apply();
+            else tb.HandleCreated += (s, e) => Apply();
+        }
+
+        private static Color SafeHtmlColor(string hex, Color fallback)
+        {
+            try { return ColorTranslator.FromHtml(hex); }
+            catch { return fallback; }
+        }
+
+        private static Point GetScrollPos(ScrollableControl ctrl)
+        {
+            return new Point(-ctrl.AutoScrollPosition.X, -ctrl.AutoScrollPosition.Y);
+        }
+
+        private static void RestoreScrollPos(ScrollableControl ctrl, Point pos)
+        {
+            ctrl.AutoScrollPosition = pos;
         }
 
         private string PromptBox(string prompt, string defaultVal)
         {
-            using (var f = new Form { Width = 360, Height = 150, Text = "Rinomina", StartPosition = FormStartPosition.CenterParent, BackColor = Color.FromArgb(30, 30, 30), ForeColor = Color.White })
+            using (var f = new Form { Width = 360, Height = 155, Text = "Rinomina", StartPosition = FormStartPosition.CenterParent, BackColor = ColCard, ForeColor = Color.White, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false })
             {
                 var lbl = new Label { Left = 15, Top = 15, Text = prompt, AutoSize = true };
-                var txt = new TextBox { Left = 15, Top = 40, Width = 310, Text = defaultVal, BackColor = Color.FromArgb(18, 18, 18), ForeColor = Color.White };
-                var ok = new Button { Text = "OK", Left = 245, Top = 75, Width = 80, DialogResult = DialogResult.OK, FlatStyle = FlatStyle.Flat, BackColor = ColorTranslator.FromHtml("#2196f3") };
+                var txt = new TextBox { Left = 15, Top = 40, Width = 310, Text = defaultVal, BackColor = ColInput, ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
+                var ok = new Button { Text = "OK", Left = 245, Top = 78, Width = 80, DialogResult = DialogResult.OK, FlatStyle = FlatStyle.Flat, BackColor = ColAccent, ForeColor = Color.White };
+                ok.FlatAppearance.BorderSize = 0;
                 f.Controls.AddRange(new Control[] { lbl, txt, ok });
                 f.AcceptButton = ok;
                 return f.ShowDialog() == DialogResult.OK ? txt.Text : null;
+            }
+        }
+
+        private sealed class BufferedFlowLayoutPanel : FlowLayoutPanel
+        {
+            public BufferedFlowLayoutPanel()
+            {
+                DoubleBuffered = true;
+            }
+        }
+
+        private sealed class CardPanel : Panel
+        {
+            public Color BorderColor { get; set; } = Color.FromArgb(52, 52, 60);
+
+            public CardPanel()
+            {
+                DoubleBuffered = true;
+                ResizeRedraw = true;
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                using (var pen = new Pen(BorderColor, 1))
+                {
+                    e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+                }
             }
         }
     }
