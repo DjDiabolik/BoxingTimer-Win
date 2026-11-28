@@ -26,10 +26,8 @@ namespace BoxingTimer
         private static readonly Color ColMutedText = Color.FromArgb(176, 176, 186);
 
         private readonly bool _isLocked;
-        private Button btnTabSetup;
-        private Button btnTabLab;
-        private Panel tabAccentSetup;
-        private Panel tabAccentLab;
+        private TabButton btnTabSetup;
+        private TabButton btnTabLab;
         private BufferedFlowLayoutPanel setupContainer;
         private BufferedFlowLayoutPanel labContainer;
         private BufferedFlowLayoutPanel pnlPresets;
@@ -44,12 +42,14 @@ namespace BoxingTimer
         {
             _isLocked = isLocked;
             Text = "Impostazioni - BOXING TIMER v7.0.1rev6";
-            Size = new Size(600, 760);
-            MinimumSize = new Size(570, 620);
+            MinimumSize = new Size(570, 480);
+            ApplyInitialWindowSize();
             StartPosition = FormStartPosition.CenterParent;
             BackColor = ColBg;
             ForeColor = Color.White;
             DoubleBuffered = true;
+
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             loopTestTimer = new Timer { Interval = 1500 };
             loopTestTimer.Tick += (s, e) =>
@@ -62,7 +62,29 @@ namespace BoxingTimer
             };
 
             BuildUI();
-            FormClosing += (s, e) => loopTestTimer.Stop();
+            FormClosing += (s, e) =>
+            {
+                loopTestTimer.Stop();
+                if (WindowState == FormWindowState.Normal)
+                {
+                    if (StorageManager.CurrentConfig.Window == null)
+                        StorageManager.CurrentConfig.Window = new WindowConfig();
+                    StorageManager.CurrentConfig.Window.SettingsW = Width;
+                    StorageManager.CurrentConfig.Window.SettingsH = Height;
+                    StorageManager.Save(true);
+                }
+            };
+        }
+
+        private void ApplyInitialWindowSize()
+        {
+            Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
+            var win = StorageManager.CurrentConfig.Window;
+            int w = (win != null && win.SettingsW >= MinimumSize.Width) ? win.SettingsW : 600;
+            int h = (win != null && win.SettingsH >= MinimumSize.Height) ? win.SettingsH : 680;
+            w = Math.Max(MinimumSize.Width, Math.Min(w, area.Width - 20));
+            h = Math.Max(MinimumSize.Height, Math.Min(h, area.Height - 24));
+            Size = new Size(w, h);
         }
 
         private void BuildUI()
@@ -90,21 +112,16 @@ namespace BoxingTimer
             };
             tabBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             tabBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            tabBar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-            var wrapSetup = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0, 0, 2, 0) };
             btnTabSetup = CreateTabButton("ALLENAMENTO & PRESET");
-            tabAccentSetup = new Panel { Dock = DockStyle.Bottom, Height = 3, BackColor = ColAccent };
-            wrapSetup.Controls.Add(btnTabSetup);
-            wrapSetup.Controls.Add(tabAccentSetup);
+            btnTabSetup.Margin = new Padding(0, 0, 2, 0);
 
-            var wrapLab = new Panel { Dock = DockStyle.Fill, Margin = new Padding(2, 0, 0, 0) };
             btnTabLab = CreateTabButton("LABORATORIO (Suoni & Colori)");
-            tabAccentLab = new Panel { Dock = DockStyle.Bottom, Height = 3, BackColor = ColAccent };
-            wrapLab.Controls.Add(btnTabLab);
-            wrapLab.Controls.Add(tabAccentLab);
+            btnTabLab.Margin = new Padding(2, 0, 0, 0);
 
-            tabBar.Controls.Add(wrapSetup, 0, 0);
-            tabBar.Controls.Add(wrapLab, 1, 0);
+            tabBar.Controls.Add(btnTabSetup, 0, 0);
+            tabBar.Controls.Add(btnTabLab, 1, 0);
 
             // CONTENITORE PAGINE (senza doppio scroll)
             var pageHost = new Panel { Dock = DockStyle.Fill, BackColor = ColBg };
@@ -160,16 +177,17 @@ namespace BoxingTimer
             Controls.Add(mainLayout);
         }
 
-        private Button CreateTabButton(string text)
+        private TabButton CreateTabButton(string text)
         {
-            var b = new Button
+            var b = new TabButton
             {
                 Text = text,
                 Dock = DockStyle.Fill,
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 Cursor = Cursors.Hand,
-                TabStop = false
+                TabStop = false,
+                AccentColor = ColAccent
             };
             b.FlatAppearance.BorderSize = 0;
             return b;
@@ -180,13 +198,15 @@ namespace BoxingTimer
             setupContainer.Visible = showSetup;
             labContainer.Visible = !showSetup;
 
+            btnTabSetup.IsActive = showSetup;
             btnTabSetup.BackColor = showSetup ? ColCard : Color.FromArgb(16, 16, 20);
             btnTabSetup.ForeColor = showSetup ? Color.White : ColMutedText;
-            tabAccentSetup.Visible = showSetup;
+            btnTabSetup.Invalidate();
 
+            btnTabLab.IsActive = !showSetup;
             btnTabLab.BackColor = !showSetup ? ColCard : Color.FromArgb(16, 16, 20);
             btnTabLab.ForeColor = !showSetup ? Color.White : ColMutedText;
-            tabAccentLab.Visible = !showSetup;
+            btnTabLab.Invalidate();
         }
 
         private void BuildSetupTab(FlowLayoutPanel container)
@@ -203,7 +223,7 @@ namespace BoxingTimer
                 };
                 var lblText = new Label
                 {
-                    Text = "⚠ Timer in corso. Ferma e resetta il timer per modificare preset o struttura.",
+                    Text = "Timer in corso. Ferma e resetta il timer per modificare preset o struttura.",
                     Dock = DockStyle.Fill,
                     ForeColor = Color.Gold,
                     TextAlign = ContentAlignment.MiddleCenter,
@@ -247,10 +267,10 @@ namespace BoxingTimer
             container.Controls.Add(newPresetRow);
 
             var backupRow = new Panel { Width = 520, Height = 36, Margin = new Padding(0, 0, 0, 14) };
-            var btnBackup = CreateMiniBtn("⬇ BACKUP COMPLETO", ColBtn, 255, 34);
+            var btnBackup = CreateMiniBtn("BACKUP COMPLETO", ColBtn, 255, 34);
             btnBackup.Location = new Point(0, 0);
             btnBackup.Click += (s, e) => ExportFullBackup();
-            var btnImport = CreateMiniBtn("⬆ IMPORTA JSON", ColBtn, 255, 34);
+            var btnImport = CreateMiniBtn("IMPORTA JSON", ColBtn, 255, 34);
             btnImport.Location = new Point(265, 0);
             btnImport.Click += (s, e) => ImportJsonData();
             backupRow.Controls.Add(btnBackup);
@@ -366,15 +386,15 @@ namespace BoxingTimer
                     row.Controls.Add(btnOverwrite);
                 }
 
-                var btnExp = CreateMiniBtn("⬇", ColBtn, 36, 32);
+                var btnExp = CreateMdl2Btn("\uE896", ColBtn, 36, 32);
                 btnExp.Location = new Point(400, 2);
                 btnExp.Click += (s, e) => ExportSinglePreset(name);
 
-                var btnRen = CreateMiniBtn("✎", ColBtn, 36, 32);
+                var btnRen = CreateMdl2Btn("\uE70F", ColBtn, 36, 32);
                 btnRen.Location = new Point(442, 2);
                 btnRen.Click += (s, e) => RenamePreset(name);
 
-                var btnDel = CreateMiniBtn("✕", Color.FromArgb(175, 36, 36), 36, 32);
+                var btnDel = CreateMdl2Btn("\uE711", Color.FromArgb(175, 36, 36), 36, 32, 10f);
                 btnDel.Location = new Point(484, 2);
                 btnDel.FlatAppearance.MouseOverBackColor = Color.FromArgb(205, 50, 50);
                 btnDel.Click += (s, e) => DeletePreset(name);
@@ -419,12 +439,12 @@ namespace BoxingTimer
                 };
 
                 // Riga 1: Ordine, Etichetta, Tipo, Clona, Elimina
-                var btnUp = CreateMiniBtn("▲", ColBtn, 28, 28);
+                var btnUp = CreateMdl2Btn("\uE70E", ColBtn, 28, 28, 9.5f);
                 btnUp.Location = new Point(10, 10);
                 btnUp.Enabled = idx > 0;
                 btnUp.Click += (s, e) => MovePhase(idx, -1);
 
-                var btnDown = CreateMiniBtn("▼", ColBtn, 28, 28);
+                var btnDown = CreateMdl2Btn("\uE70D", ColBtn, 28, 28, 9.5f);
                 btnDown.Location = new Point(42, 10);
                 btnDown.Enabled = idx < phases.Count - 1;
                 btnDown.Click += (s, e) => MovePhase(idx, 1);
@@ -481,7 +501,7 @@ namespace BoxingTimer
                     if (!wasDirty && StorageManager.PresetDirty) RenderPresets();
                 };
 
-                var btnDel = CreateMiniBtn("✕", ColBtn, 34, 28);
+                var btnDel = CreateMdl2Btn("\uE711", ColBtn, 34, 28, 9.5f);
                 btnDel.Location = new Point(476, 10);
                 btnDel.Enabled = phases.Count > 1;
                 btnDel.Click += (s, e) =>
@@ -534,7 +554,7 @@ namespace BoxingTimer
                         if (!wasDirty && StorageManager.PresetDirty) RenderPresets();
                     };
 
-                    var btnRand = CreateMiniBtn($"⚡ SCATTI: {(randOn ? "ON" : "OFF")}", randOn ? ColAccent : Color.FromArgb(44, 44, 52), 245, 30);
+                    var btnRand = CreateMiniBtn($"SCATTI: {(randOn ? "ON" : "OFF")}", randOn ? ColAccent : Color.FromArgb(44, 44, 52), 245, 30);
                     btnRand.Location = new Point(265, 84);
                     btnRand.Click += (s, e) =>
                     {
@@ -870,7 +890,7 @@ namespace BoxingTimer
                 }
             };
 
-            var btnResetCol = CreateMiniBtn("↺ Ripristina Colori Default", ColBtn, 496, 32);
+            var btnResetCol = CreateMiniBtn("Ripristina Colori Default", ColBtn, 496, 32);
             btnResetCol.Location = new Point(12, 60);
             btnResetCol.Click += (s, e) =>
             {
@@ -888,7 +908,7 @@ namespace BoxingTimer
             container.Controls.Add(CreateSoundChannelPanel("TICK", cfg.Audio.Tick, () => AudioEngine.Tick()));
             container.Controls.Add(CreateSoundChannelPanel("SCATTO", cfg.Audio.Sprint, () => AudioEngine.Sprint()));
 
-            var btnResetAudio = CreateMiniBtn("↺ Ripristina Suoni Default", ColBtn, 520, 38);
+            var btnResetAudio = CreateMiniBtn("Ripristina Suoni Default", ColBtn, 520, 38);
             btnResetAudio.Margin = new Padding(0, 4, 0, 16);
             btnResetAudio.Click += (s, e) =>
             {
@@ -979,6 +999,26 @@ namespace BoxingTimer
             return b;
         }
 
+        private Button CreateMdl2Btn(string glyph, Color bg, int w, int h, float fontSize = 11f)
+        {
+            var b = new Button
+            {
+                Text = glyph,
+                Width = w,
+                Height = h,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = bg,
+                ForeColor = Color.White,
+                Font = new Font("Segoe MDL2 Assets", fontSize, FontStyle.Regular),
+                Cursor = Cursors.Hand,
+                TabStop = false
+            };
+            b.FlatAppearance.BorderSize = 0;
+            if (bg == ColBtn)
+                b.FlatAppearance.MouseOverBackColor = ColBtnHover;
+            return b;
+        }
+
         private NumericUpDown CreateDarkNumeric(decimal min, decimal max, decimal value, int width, int x, int y)
         {
             var num = new NumericUpDown
@@ -1040,6 +1080,24 @@ namespace BoxingTimer
                 f.Controls.AddRange(new Control[] { lbl, txt, ok });
                 f.AcceptButton = ok;
                 return f.ShowDialog() == DialogResult.OK ? txt.Text : null;
+            }
+        }
+
+        private sealed class TabButton : Button
+        {
+            public bool IsActive { get; set; }
+            public Color AccentColor { get; set; } = ColorTranslator.FromHtml("#2196f3");
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                if (IsActive)
+                {
+                    using (var brush = new SolidBrush(AccentColor))
+                    {
+                        e.Graphics.FillRectangle(brush, 0, Height - 3, Width, 3);
+                    }
+                }
             }
         }
 
