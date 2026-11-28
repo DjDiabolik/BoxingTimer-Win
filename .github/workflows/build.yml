@@ -1,0 +1,60 @@
+name: Build and Release BoxingTimer
+
+on:
+  push:
+    branches: [ main, master ]
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    # Permessi necessari per permettere all'Action di scrivere la Release ufficiale
+    permissions:
+      contents: write
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Setup MSBuild
+      uses: microsoft/setup-msbuild@v2
+
+    - name: Build Release (AnyCPU)
+      run: msbuild BoxingTimer.csproj /p:Configuration=Release /p:Platform=AnyCPU
+
+    - name: Extract Version from Tag or Default
+      id: get_version
+      shell: pwsh
+      run: |
+        $tag = $env:GITHUB_REF_NAME
+        if ($tag -match '^v') {
+          $version = $tag.Substring(1)
+        } else {
+          $version = "7.0.1rev6"
+        }
+        # Copia e rinomina l'eseguibile con la versione esatta
+        $exeName = "BoxingTimer_v$version.exe"
+        Copy-Item "bin/Release/BoxingTimer.exe" -Destination $exeName
+        echo "VERSION=$version" >> $env:GITHUB_ENV
+        echo "EXE_NAME=$exeName" >> $env:GITHUB_ENV
+
+    - name: Upload Portable EXE Artifact (Private/Dev)
+      uses: actions/upload-artifact@v4
+      with:
+        name: BoxingTimer-Portable-Windows-v${{ env.VERSION }}
+        path: ${{ env.EXE_NAME }}
+
+    - name: Create GitHub Release on Tag
+      if: startsWith(github.ref, 'refs/tags/v')
+      uses: softprops/action-gh-release@v1
+      with:
+        files: ${{ env.EXE_NAME }}
+        name: Boxing Timer v${{ env.VERSION }}
+        body: "Versione portabile per Windows (x86 e x64) di Boxing Timer v${{ env.VERSION }}."
+        draft: false
+        prerelease: false
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
