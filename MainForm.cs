@@ -48,13 +48,15 @@ namespace BoxingTimer
         public MainForm()
         {
             Text = "BOXING TIMER v7.0.1rev6";
-            Size = new Size(800, 600);
             MinimumSize = new Size(480, 380);
+            ApplyInitialWindowSize();
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = ColorTranslator.FromHtml("#121212");
             ForeColor = Color.White;
             KeyPreview = true;
             DoubleBuffered = true;
+
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             BuildUI();
             AudioEngine.RegenerateBuffers();
@@ -73,7 +75,29 @@ namespace BoxingTimer
 
             KeyDown += MainForm_KeyDown;
             Resize += (s, e) => AdjustDynamicFontSizes();
-            FormClosing += (s, e) => SetThreadExecutionState(ES_CONTINUOUS);
+            FormClosing += (s, e) =>
+            {
+                SetThreadExecutionState(ES_CONTINUOUS);
+                if (!isFullscreen && WindowState == FormWindowState.Normal)
+                {
+                    if (StorageManager.CurrentConfig.Window == null)
+                        StorageManager.CurrentConfig.Window = new WindowConfig();
+                    StorageManager.CurrentConfig.Window.MainW = Width;
+                    StorageManager.CurrentConfig.Window.MainH = Height;
+                    StorageManager.Save(true);
+                }
+            };
+        }
+
+        private void ApplyInitialWindowSize()
+        {
+            Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
+            var win = StorageManager.CurrentConfig.Window;
+            int w = (win != null && win.MainW >= MinimumSize.Width) ? win.MainW : 800;
+            int h = (win != null && win.MainH >= MinimumSize.Height) ? win.MainH : 600;
+            w = Math.Max(MinimumSize.Width, Math.Min(w, area.Width - 20));
+            h = Math.Max(MinimumSize.Height, Math.Min(h, area.Height - 20));
+            Size = new Size(w, h);
         }
 
         private void BuildUI()
@@ -84,7 +108,7 @@ namespace BoxingTimer
                 RowCount = 3,
                 ColumnCount = 1,
                 BackColor = Color.Transparent,
-                Padding = new Padding(15)
+                Padding = new Padding(18)
             };
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -94,9 +118,10 @@ namespace BoxingTimer
             var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1 };
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 60));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 56));
 
-            btnFullscreen = CreateFlatButton("⛶ FULLSCREEN", Color.FromArgb(40, 255, 255, 255), 9.5f);
+            btnFullscreen = CreateFlatButton("FULLSCREEN", Color.FromArgb(45, 0, 0, 0), 9.5f);
+            btnFullscreen.FlatAppearance.MouseOverBackColor = Color.FromArgb(80, 0, 0, 0);
             btnFullscreen.Click += (s, e) => ToggleFullscreen();
 
             lblTotalTime = new Label
@@ -104,11 +129,12 @@ namespace BoxingTimer
                 Text = "SESSIONE: 00:00",
                 Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleCenter,
-                Font = new Font("Segoe UI", 11f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(230, 255, 255, 255)
+                Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(235, 255, 255, 255)
             };
 
-            btnSettings = CreateFlatButton("⚙", Color.Transparent, 16f);
+            btnSettings = CreateMdl2Button("\uE713", Color.FromArgb(45, 0, 0, 0), 16f);
+            btnSettings.FlatAppearance.MouseOverBackColor = Color.FromArgb(80, 0, 0, 0);
             btnSettings.Click += (s, e) => OpenSettings();
 
             header.Controls.Add(btnFullscreen, 0, 0);
@@ -157,20 +183,24 @@ namespace BoxingTimer
             controls.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
             controls.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
 
-            btnPrev = CreateFlatButton("⏮", Color.FromArgb(68, 68, 68), 16f);
-            btnPrev.Margin = new Padding(4);
+            btnPrev = CreateMdl2Button("\uE892", Color.FromArgb(52, 52, 58), 16f);
+            btnPrev.Margin = new Padding(5);
+            btnPrev.FlatAppearance.MouseOverBackColor = Color.FromArgb(74, 74, 82);
             btnPrev.Click += (s, e) => SkipPrev();
 
             btnToggle = CreateFlatButton("START", ColorTranslator.FromHtml("#2196f3"), 18f);
-            btnToggle.Margin = new Padding(4);
+            btnToggle.Margin = new Padding(5);
+            btnToggle.FlatAppearance.MouseOverBackColor = Color.FromArgb(45, 165, 248);
             btnToggle.Click += (s, e) => ToggleTimer();
 
-            btnNext = CreateFlatButton("⏭", Color.FromArgb(68, 68, 68), 16f);
-            btnNext.Margin = new Padding(4);
+            btnNext = CreateMdl2Button("\uE893", Color.FromArgb(52, 52, 58), 16f);
+            btnNext.Margin = new Padding(5);
+            btnNext.FlatAppearance.MouseOverBackColor = Color.FromArgb(74, 74, 82);
             btnNext.Click += (s, e) => SkipNext();
 
-            btnReset = CreateFlatButton("RESET", Color.FromArgb(51, 51, 51), 13f);
-            btnReset.Margin = new Padding(4);
+            btnReset = CreateFlatButton("RESET", Color.FromArgb(38, 38, 44), 13f);
+            btnReset.Margin = new Padding(5);
+            btnReset.FlatAppearance.MouseOverBackColor = Color.FromArgb(62, 62, 70);
             btnReset.Click += (s, e) => ResetTimer();
 
             controls.Controls.Add(btnPrev, 0, 0);
@@ -201,14 +231,40 @@ namespace BoxingTimer
             return btn;
         }
 
+        private Button CreateMdl2Button(string glyph, Color bg, float fontSize)
+        {
+            var btn = new Button
+            {
+                Text = glyph,
+                Dock = DockStyle.Fill,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = bg,
+                ForeColor = Color.White,
+                Font = new Font("Segoe MDL2 Assets", fontSize, FontStyle.Regular),
+                Cursor = Cursors.Hand,
+                TabStop = false
+            };
+            btn.FlatAppearance.BorderSize = 0;
+            return btn;
+        }
+
         private void AdjustDynamicFontSizes()
         {
             float h = Math.Max(300, ClientSize.Height);
             float w = Math.Max(400, ClientSize.Width);
             float timerSize = Math.Max(60f, Math.Min(h * 0.34f, w * 0.22f));
+
+            var oldTime = lblTime.Font;
+            var oldRound = lblRound.Font;
+            var oldStatus = lblStatus.Font;
+
             lblTime.Font = new Font("Arial", timerSize, FontStyle.Bold);
             lblRound.Font = new Font("Segoe UI", Math.Max(14f, h * 0.042f), FontStyle.Bold);
             lblStatus.Font = new Font("Segoe UI", Math.Max(11f, h * 0.028f), FontStyle.Regular);
+
+            oldTime?.Dispose();
+            oldRound?.Dispose();
+            oldStatus?.Dispose();
         }
 
         private string GetPhaseLabel(PhaseConfig p)
@@ -458,14 +514,14 @@ namespace BoxingTimer
                 prevBorderStyle = FormBorderStyle;
                 FormBorderStyle = FormBorderStyle.None;
                 WindowState = FormWindowState.Maximized;
-                btnFullscreen.Text = "🗗 FINESTRA";
+                btnFullscreen.Text = "FINESTRA";
                 isFullscreen = true;
             }
             else
             {
                 FormBorderStyle = prevBorderStyle;
                 WindowState = prevWindowState;
-                btnFullscreen.Text = "⛶ FULLSCREEN";
+                btnFullscreen.Text = "FULLSCREEN";
                 isFullscreen = false;
             }
         }
