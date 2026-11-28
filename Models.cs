@@ -22,6 +22,9 @@ namespace BoxingTimer
         [DataMember(Name = "voiceEnabled")]
         public bool VoiceEnabled { get; set; } = false;
 
+        [DataMember(Name = "window", EmitDefaultValue = false)]
+        public WindowConfig Window { get; set; }
+
         public static AppConfig CreateDefault()
         {
             return new AppConfig
@@ -79,6 +82,22 @@ namespace BoxingTimer
                 }
             }
         }
+    }
+
+    [DataContract]
+    public class WindowConfig
+    {
+        [DataMember(Name = "mainW")]
+        public int MainW { get; set; }
+
+        [DataMember(Name = "mainH")]
+        public int MainH { get; set; }
+
+        [DataMember(Name = "settingsW")]
+        public int SettingsW { get; set; }
+
+        [DataMember(Name = "settingsH")]
+        public int SettingsH { get; set; }
     }
 
     [DataContract]
