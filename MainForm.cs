@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -14,6 +15,11 @@ namespace BoxingTimer
         private static extern uint SetThreadExecutionState(uint esFlags);
         private const uint ES_CONTINUOUS = 0x80000000;
         private const uint ES_DISPLAY_REQUIRED = 0x00000002;
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+        private const int DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 = 19;
+        private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
 
         private Label lblTotalTime;
         private Label lblRound;
@@ -50,7 +56,6 @@ namespace BoxingTimer
             Text = "BOXING TIMER v7.0.1rev6";
             MinimumSize = new Size(480, 380);
             ApplyInitialWindowSize();
-            StartPosition = FormStartPosition.CenterScreen;
             BackColor = ColorTranslator.FromHtml("#121212");
             ForeColor = Color.White;
             KeyPreview = true;
@@ -84,19 +89,58 @@ namespace BoxingTimer
                         StorageManager.CurrentConfig.Window = new WindowConfig();
                     StorageManager.CurrentConfig.Window.MainW = Width;
                     StorageManager.CurrentConfig.Window.MainH = Height;
+                    StorageManager.CurrentConfig.Window.MainX = Location.X;
+                    StorageManager.CurrentConfig.Window.MainY = Location.Y;
                     StorageManager.Save(true);
                 }
             };
         }
 
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            EnableDarkTitleBar(Handle);
+        }
+
         private void ApplyInitialWindowSize()
         {
-            Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
             var win = StorageManager.CurrentConfig.Window;
             int w = (win != null && win.MainW >= MinimumSize.Width) ? win.MainW : 800;
             int h = (win != null && win.MainH >= MinimumSize.Height) ? win.MainH : 600;
-            w = Math.Max(MinimumSize.Width, Math.Min(w, area.Width - 20));
-            h = Math.Max(MinimumSize.Height, Math.Min(h, area.Height - 20));
+
+            if (win != null && win.MainX.HasValue && win.MainY.HasValue)
+            {
+                Rectangle candidate = new Rectangle(win.MainX.Value, win.MainY.Value, w, h);
+                Screen matchedScreen = null;
+                foreach (var scr in Screen.AllScreens)
+                {
+                    Rectangle inter = Rectangle.Intersect(scr.WorkingArea, candidate);
+                    if (inter.Width >= 80 && inter.Height >= 40)
+                    {
+                        matchedScreen = scr;
+                        break;
+                    }
+                }
+
+                if (matchedScreen != null)
+                {
+                    Rectangle area = matchedScreen.WorkingArea;
+                    w = Math.Max(MinimumSize.Width, Math.Min(w, area.Width));
+                    h = Math.Max(MinimumSize.Height, Math.Min(h, area.Height));
+                    int x = Math.Max(area.Left - 10, Math.Min(win.MainX.Value, area.Right - 80));
+                    int y = Math.Max(area.Top, Math.Min(win.MainY.Value, area.Bottom - 40));
+
+                    StartPosition = FormStartPosition.Manual;
+                    Location = new Point(x, y);
+                    Size = new Size(w, h);
+                    return;
+                }
+            }
+
+            Rectangle fallbackArea = Screen.FromPoint(Cursor.Position).WorkingArea;
+            w = Math.Max(MinimumSize.Width, Math.Min(w, fallbackArea.Width - 20));
+            h = Math.Max(MinimumSize.Height, Math.Min(h, fallbackArea.Height - 20));
+            StartPosition = FormStartPosition.CenterScreen;
             Size = new Size(w, h);
         }
 
@@ -115,13 +159,12 @@ namespace BoxingTimer
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 95));
 
             // HEADER
-            var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1 };
+            var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, BackColor = Color.Transparent };
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 56));
 
-            btnFullscreen = CreateFlatButton("FULLSCREEN", Color.FromArgb(45, 0, 0, 0), 9.5f);
-            btnFullscreen.FlatAppearance.MouseOverBackColor = Color.FromArgb(80, 0, 0, 0);
+            btnFullscreen = CreateFlatButton("FULLSCREEN", Color.FromArgb(45, 0, 0, 0), 9.5f, 10);
             btnFullscreen.Click += (s, e) => ToggleFullscreen();
 
             lblTotalTime = new Label
@@ -133,8 +176,7 @@ namespace BoxingTimer
                 ForeColor = Color.FromArgb(235, 255, 255, 255)
             };
 
-            btnSettings = CreateMdl2Button("\uE713", Color.FromArgb(45, 0, 0, 0), 16f);
-            btnSettings.FlatAppearance.MouseOverBackColor = Color.FromArgb(80, 0, 0, 0);
+            btnSettings = CreateMdl2Button("\uE713", Color.FromArgb(45, 0, 0, 0), 16f, 10);
             btnSettings.Click += (s, e) => OpenSettings();
 
             header.Controls.Add(btnFullscreen, 0, 0);
@@ -142,7 +184,7 @@ namespace BoxingTimer
             header.Controls.Add(btnSettings, 2, 0);
 
             // CENTER DISPLAY
-            var center = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1 };
+            var center = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1, BackColor = Color.Transparent };
             center.RowStyles.Add(new RowStyle(SizeType.Percent, 20));
             center.RowStyles.Add(new RowStyle(SizeType.Percent, 15));
             center.RowStyles.Add(new RowStyle(SizeType.Percent, 65));
@@ -164,7 +206,7 @@ namespace BoxingTimer
                 ForeColor = Color.FromArgb(230, 255, 255, 255)
             };
 
-            lblTime = new Label
+            lblTime = new TabularTimerLabel
             {
                 Text = "00:00",
                 Dock = DockStyle.Fill,
@@ -177,30 +219,29 @@ namespace BoxingTimer
             center.Controls.Add(lblTime, 0, 2);
 
             // CONTROLS
-            var controls = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Padding = new Padding(0, 8, 0, 8) };
+            var controls = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 1, Padding = new Padding(0, 8, 0, 8), BackColor = Color.Transparent };
             controls.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
             controls.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40));
             controls.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
             controls.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
 
-            btnPrev = CreateMdl2Button("\uE892", Color.FromArgb(52, 52, 58), 16f);
+            btnPrev = CreateMdl2Button("\uE892", Color.FromArgb(52, 52, 58), 16f, 14);
             btnPrev.Margin = new Padding(5);
-            btnPrev.FlatAppearance.MouseOverBackColor = Color.FromArgb(74, 74, 82);
             btnPrev.Click += (s, e) => SkipPrev();
 
-            btnToggle = CreateFlatButton("START", ColorTranslator.FromHtml("#2196f3"), 18f);
+            var btnToggleCtrl = CreateFlatButton("START", ColorTranslator.FromHtml("#2196f3"), 18f, 14);
+            btnToggleCtrl.HoverColor = Color.FromArgb(45, 165, 248);
+            btnToggleCtrl.PressedColor = Color.FromArgb(25, 118, 210);
+            btnToggle = btnToggleCtrl;
             btnToggle.Margin = new Padding(5);
-            btnToggle.FlatAppearance.MouseOverBackColor = Color.FromArgb(45, 165, 248);
             btnToggle.Click += (s, e) => ToggleTimer();
 
-            btnNext = CreateMdl2Button("\uE893", Color.FromArgb(52, 52, 58), 16f);
+            btnNext = CreateMdl2Button("\uE893", Color.FromArgb(52, 52, 58), 16f, 14);
             btnNext.Margin = new Padding(5);
-            btnNext.FlatAppearance.MouseOverBackColor = Color.FromArgb(74, 74, 82);
             btnNext.Click += (s, e) => SkipNext();
 
-            btnReset = CreateFlatButton("RESET", Color.FromArgb(38, 38, 44), 13f);
+            btnReset = CreateFlatButton("RESET", Color.FromArgb(38, 38, 44), 13f, 14);
             btnReset.Margin = new Padding(5);
-            btnReset.FlatAppearance.MouseOverBackColor = Color.FromArgb(62, 62, 70);
             btnReset.Click += (s, e) => ResetTimer();
 
             controls.Controls.Add(btnPrev, 0, 0);
@@ -214,42 +255,44 @@ namespace BoxingTimer
             Controls.Add(root);
         }
 
-        private Button CreateFlatButton(string text, Color bg, float fontSize)
+        private RoundedButton CreateFlatButton(string text, Color bg, float fontSize, int radius = 12)
         {
-            var btn = new Button
+            return new RoundedButton
             {
                 Text = text,
                 Dock = DockStyle.Fill,
-                FlatStyle = FlatStyle.Flat,
-                BackColor = bg,
+                FillColor = bg,
+                HoverColor = Lighten(bg, 22),
+                PressedColor = Darken(bg, 14),
+                CornerRadius = radius,
                 ForeColor = Color.White,
                 Font = new Font("Segoe UI", fontSize, FontStyle.Bold),
                 Cursor = Cursors.Hand,
                 TabStop = false
             };
-            btn.FlatAppearance.BorderSize = 0;
-            return btn;
         }
 
-        private Button CreateMdl2Button(string glyph, Color bg, float fontSize)
+        private RoundedButton CreateMdl2Button(string glyph, Color bg, float fontSize, int radius = 12)
         {
-            var btn = new Button
+            return new RoundedButton
             {
                 Text = glyph,
                 Dock = DockStyle.Fill,
-                FlatStyle = FlatStyle.Flat,
-                BackColor = bg,
+                FillColor = bg,
+                HoverColor = Lighten(bg, 22),
+                PressedColor = Darken(bg, 14),
+                CornerRadius = radius,
                 ForeColor = Color.White,
                 Font = new Font("Segoe MDL2 Assets", fontSize, FontStyle.Regular),
                 Cursor = Cursors.Hand,
                 TabStop = false
             };
-            btn.FlatAppearance.BorderSize = 0;
-            return btn;
         }
 
         private void AdjustDynamicFontSizes()
         {
+            if (IsDisposed || ClientSize.Height <= 0 || ClientSize.Width <= 0) return;
+
             float h = Math.Max(300, ClientSize.Height);
             float w = Math.Max(400, ClientSize.Width);
             float timerSize = Math.Max(60f, Math.Min(h * 0.34f, w * 0.22f));
@@ -504,6 +547,7 @@ namespace BoxingTimer
             {
                 BackColor = ColorTranslator.FromHtml("#121212");
             }
+            Invalidate(true);
         }
 
         private void ToggleFullscreen()
@@ -569,6 +613,185 @@ namespace BoxingTimer
             {
                 e.Handled = true;
                 ToggleFullscreen();
+            }
+        }
+
+        private static Color Lighten(Color c, int delta)
+        {
+            if (c.A < 255)
+                return Color.FromArgb(Math.Min(255, c.A + delta * 2), c.R, c.G, c.B);
+            return Color.FromArgb(c.A, Math.Min(255, c.R + delta), Math.Min(255, c.G + delta), Math.Min(255, c.B + delta));
+        }
+
+        private static Color Darken(Color c, int delta)
+        {
+            if (c.A < 255)
+                return Color.FromArgb(Math.Min(255, c.A + delta * 4), c.R, c.G, c.B);
+            return Color.FromArgb(c.A, Math.Max(0, c.R - delta), Math.Max(0, c.G - delta), Math.Max(0, c.B - delta));
+        }
+
+        private static void EnableDarkTitleBar(IntPtr handle)
+        {
+            try
+            {
+                int dark = 1;
+                if (DwmSetWindowAttribute(handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int)) != 0)
+                {
+                    DwmSetWindowAttribute(handle, DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1, ref dark, sizeof(int));
+                }
+            }
+            catch { }
+        }
+
+        private sealed class TabularTimerLabel : Label
+        {
+            public TabularTimerLabel()
+            {
+                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                         ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            }
+
+            protected override void OnTextChanged(EventArgs e)
+            {
+                base.OnTextChanged(e);
+                Invalidate();
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                Color bg = FindForm()?.BackColor ?? Color.FromArgb(18, 18, 18);
+                using (var bgBrush = new SolidBrush(bg))
+                {
+                    e.Graphics.FillRectangle(bgBrush, ClientRectangle);
+                }
+
+                string txt = Text ?? "";
+                if (txt.Length == 0) return;
+
+                Size digitBox = TextRenderer.MeasureText(e.Graphics, "0", Font, Size.Empty,
+                    TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+                Size colonBox = TextRenderer.MeasureText(e.Graphics, ":", Font, Size.Empty,
+                    TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+
+                int digitW = Math.Max(1, digitBox.Width);
+                int colonW = Math.Max(1, colonBox.Width);
+                int totalW = 0;
+                for (int i = 0; i < txt.Length; i++)
+                    totalW += (txt[i] == ':') ? colonW : digitW;
+
+                int x = (Width - totalW) / 2;
+                int y = (Height - digitBox.Height) / 2;
+
+                for (int i = 0; i < txt.Length; i++)
+                {
+                    int slotW = (txt[i] == ':') ? colonW : digitW;
+                    Rectangle slot = new Rectangle(x, y, slotW, digitBox.Height);
+                    TextRenderer.DrawText(e.Graphics, txt[i].ToString(), Font, slot, ForeColor,
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                        TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+                    x += slotW;
+                }
+            }
+        }
+
+        private sealed class RoundedButton : Button
+        {
+            public int CornerRadius { get; set; } = 12;
+            public Color FillColor { get; set; } = Color.FromArgb(52, 52, 58);
+            public Color HoverColor { get; set; } = Color.FromArgb(74, 74, 82);
+            public Color PressedColor { get; set; } = Color.FromArgb(40, 40, 46);
+
+            private bool _hovered;
+            private bool _pressed;
+
+            public RoundedButton()
+            {
+                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                         ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+                FlatStyle = FlatStyle.Flat;
+                FlatAppearance.BorderSize = 0;
+            }
+
+            protected override bool ShowFocusCues => false;
+            protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Invalidate(); }
+            protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
+
+            protected override void OnMouseEnter(EventArgs e)
+            {
+                _hovered = true;
+                Invalidate();
+                base.OnMouseEnter(e);
+            }
+
+            protected override void OnMouseLeave(EventArgs e)
+            {
+                _hovered = false;
+                _pressed = false;
+                Invalidate();
+                base.OnMouseLeave(e);
+            }
+
+            protected override void OnMouseDown(MouseEventArgs mevent)
+            {
+                if (mevent.Button == MouseButtons.Left)
+                {
+                    _pressed = true;
+                    Invalidate();
+                }
+                base.OnMouseDown(mevent);
+            }
+
+            protected override void OnMouseUp(MouseEventArgs mevent)
+            {
+                _pressed = false;
+                Invalidate();
+                base.OnMouseUp(mevent);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                Color outer = FindForm()?.BackColor ?? Color.FromArgb(18, 18, 18);
+                using (var bgBrush = new SolidBrush(outer))
+                {
+                    g.FillRectangle(bgBrush, ClientRectangle);
+                }
+
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+
+                RectangleF rect = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
+                if (rect.Width <= 1 || rect.Height <= 1) return;
+
+                Color fill = !Enabled
+                    ? Color.FromArgb(Math.Max(40, FillColor.A / 2), FillColor.R, FillColor.G, FillColor.B)
+                    : _pressed ? PressedColor : (_hovered ? HoverColor : FillColor);
+
+                using (GraphicsPath path = CreateRoundedRect(rect, CornerRadius))
+                using (var brush = new SolidBrush(fill))
+                {
+                    g.FillPath(brush, path);
+                }
+
+                Color textColor = Enabled ? ForeColor : Color.FromArgb(120, ForeColor.R, ForeColor.G, ForeColor.B);
+                TextRenderer.DrawText(g, Text, Font, ClientRectangle, textColor,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            }
+
+            private static GraphicsPath CreateRoundedRect(RectangleF bounds, float radius)
+            {
+                float d = Math.Min(radius * 2f, Math.Min(bounds.Width, bounds.Height));
+                var path = new GraphicsPath();
+                if (d <= 0.5f)
+                {
+                    path.AddRectangle(bounds);
+                    return path;
+                }
+                path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
+                path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
+                path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+                path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
+                path.CloseFigure();
+                return path;
             }
         }
     }

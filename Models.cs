@@ -93,6 +93,12 @@ namespace BoxingTimer
         [DataMember(Name = "mainH")]
         public int MainH { get; set; }
 
+        [DataMember(Name = "mainX", EmitDefaultValue = false)]
+        public int? MainX { get; set; }
+
+        [DataMember(Name = "mainY", EmitDefaultValue = false)]
+        public int? MainY { get; set; }
+
         [DataMember(Name = "settingsW")]
         public int SettingsW { get; set; }
 

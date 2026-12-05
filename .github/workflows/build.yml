@@ -19,11 +19,13 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v4
 
-    - name: Setup MSBuild
-      uses: microsoft/setup-msbuild@v2
+    - name: Setup .NET 8
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '8.0.x'
 
-    - name: Build Release (AnyCPU)
-      run: msbuild BoxingTimer.csproj /p:Configuration=Release /p:Platform=AnyCPU
+    - name: Publish Release (win-x64 Single-File)
+      run: dotnet publish BoxingTimer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false
 
     - name: Extract Version from Tag or Default
       id: get_version
@@ -37,7 +39,7 @@ jobs:
         }
         # Copia e rinomina l'eseguibile con la versione esatta
         $exeName = "BoxingTimer_v$version.exe"
-        Copy-Item "bin/Release/BoxingTimer.exe" -Destination $exeName
+        Copy-Item "bin/Release/net8.0-windows/win-x64/publish/BoxingTimer.exe" -Destination $exeName
         echo "VERSION=$version" >> $env:GITHUB_ENV
         echo "EXE_NAME=$exeName" >> $env:GITHUB_ENV
 
