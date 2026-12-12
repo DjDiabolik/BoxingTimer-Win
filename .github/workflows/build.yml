@@ -35,7 +35,12 @@ jobs:
         if ($tag -match '^v') {
           $version = $tag.Substring(1)
         } else {
-          $version = "7.0.1rev6"
+          $mainForm = Get-Content "MainForm.cs" -Raw
+          if ($mainForm -match 'AppVersion\s*=\s*"([^"]+)"') {
+            $version = $Matches[1]
+          } else {
+            $version = "dev"
+          }
         }
         # Copia e rinomina l'eseguibile con la versione esatta
         $exeName = "BoxingTimer_v$version.exe"

@@ -50,7 +50,7 @@ namespace BoxingTimer
         public SettingsForm(bool isLocked)
         {
             _isLocked = isLocked;
-            Text = "Impostazioni - BOXING TIMER v7.0.1rev6";
+            Text = $"Impostazioni - {MainForm.AppTitle}";
             MinimumSize = new Size(S(580), S(480));
             ApplyInitialWindowSize();
             StartPosition = FormStartPosition.CenterParent;
@@ -840,13 +840,15 @@ namespace BoxingTimer
             _pendingLabSave = false;
             StorageManager.LastLoadedPreset = name;
             StorageManager.PresetDirty = false;
-            StorageManager.CurrentConfig = StorageManager.Clone(StorageManager.Presets[name]);
+            // Ignora le impostazioni del laboratorio (volumi, suoni, colori) e finestra salvate nel preset
+            // StorageManager.CurrentConfig = StorageManager.Clone(StorageManager.Presets[name]);
+            StorageManager.CurrentConfig.Phases = StorageManager.Clone(StorageManager.Presets[name].Phases);
             StorageManager.CurrentConfig.EnsureDefaults();
-            AudioEngine.RegenerateBuffers();
+            // AudioEngine.RegenerateBuffers();
             StorageManager.Save(true);
             RenderPresets();
             RenderPhases();
-            RebuildLabTab();
+            // RebuildLabTab();
         }
 
         private void SaveCurrentAsPreset()
@@ -860,6 +862,7 @@ namespace BoxingTimer
             }
             StorageManager.Presets[name] = StorageManager.Clone(StorageManager.CurrentConfig);
             txtNewPreset.Text = "";
+            StorageManager.PresetDirty = false;
             LoadPreset(name);
         }
 

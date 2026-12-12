@@ -51,9 +51,12 @@ namespace BoxingTimer
         private FormWindowState prevWindowState;
         private FormBorderStyle prevBorderStyle;
 
+        public const string AppVersion = "7.0.1rev7";
+        public const string AppTitle = "BOXING TIMER v" + AppVersion;
+
         public MainForm()
         {
-            Text = "BOXING TIMER v7.0.1rev6";
+            Text = AppTitle;
             MinimumSize = new Size(480, 380);
             ApplyInitialWindowSize();
             BackColor = ColorTranslator.FromHtml("#121212");
