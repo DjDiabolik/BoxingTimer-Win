@@ -950,8 +950,16 @@ namespace BoxingTimer
 
                         if (res == DialogResult.Yes)
                         {
-                            StorageManager.Presets = pkg.Presets;
-                            StorageManager.CurrentConfig = pkg.Config;
+                            var validPresets = new Dictionary<string, AppConfig>();
+                            foreach (var kv in pkg.Presets)
+                            {
+                                if (StorageManager.IsValidConfig(kv.Value))
+                                    validPresets[kv.Key] = kv.Value;
+                            }
+                            StorageManager.Presets = validPresets;
+                            // Ignora le impostazioni del laboratorio (volumi, suoni, colori) e finestra salvate nel backup
+                            // StorageManager.CurrentConfig = pkg.Config;
+                            StorageManager.CurrentConfig.Phases = pkg.Config.Phases;
                             StorageManager.LastLoadedPreset = null;
                             StorageManager.PresetDirty = false;
                         }
@@ -995,11 +1003,11 @@ namespace BoxingTimer
                     _pendingLabSave = false;
                     StorageManager.CurrentConfig.EnsureDefaults();
                     foreach (var kv in StorageManager.Presets) kv.Value?.EnsureDefaults();
-                    AudioEngine.RegenerateBuffers();
+                    // AudioEngine.RegenerateBuffers();
                     StorageManager.Save(true);
                     RenderPresets();
                     RenderPhases();
-                    RebuildLabTab();
+                    // RebuildLabTab();
                 }
                 catch
                 {
