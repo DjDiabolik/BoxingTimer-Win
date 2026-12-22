@@ -51,7 +51,7 @@ namespace BoxingTimer
         private FormWindowState prevWindowState;
         private FormBorderStyle prevBorderStyle;
 
-        public const string AppVersion = "7.0.1rev8";
+        public const string AppVersion = "7.0.1rev9";
         public const string AppTitle = "BOXING TIMER v" + AppVersion;
 
         public MainForm()

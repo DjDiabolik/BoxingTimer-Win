@@ -46,6 +46,7 @@ namespace BoxingTimer
         private bool _pendingLabSave = false;
         private bool _isResizingContent = false;
         private int loopCycle = 0;
+        private MouseWheelFilter _wheelFilter;
 
         public SettingsForm(bool isLocked)
         {
@@ -74,6 +75,9 @@ namespace BoxingTimer
             saveDebounceTimer.Tick += (s, e) => FlushLabSave();
 
             BuildUI();
+            _wheelFilter = new MouseWheelFilter(this);
+            Application.AddMessageFilter(_wheelFilter);
+
             FormClosing += (s, e) =>
             {
                 loopTestTimer.Stop();
@@ -87,6 +91,16 @@ namespace BoxingTimer
                 }
                 FlushLabSave();
             };
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && _wheelFilter != null)
+            {
+                Application.RemoveMessageFilter(_wheelFilter);
+                _wheelFilter = null;
+            }
+            base.Dispose(disposing);
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -1640,6 +1654,7 @@ namespace BoxingTimer
             {
                 if (e.Button == MouseButtons.Left)
                 {
+                    if (CanFocus) Focus();
                     _dragging = true;
                     UpdateFromX(e.X);
                 }
@@ -1736,6 +1751,141 @@ namespace BoxingTimer
                     g.FillEllipse(thumbBrush, thumbRect);
                     g.DrawEllipse(thumbPen, thumbRect);
                 }
+            }
+        }
+
+        private sealed class MouseWheelFilter : IMessageFilter
+        {
+            private const int WM_LBUTTONDOWN = 0x0201;
+            private const int WM_MOUSEWHEEL = 0x020A;
+
+            [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+            private static extern IntPtr SendWheelMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+            private readonly SettingsForm _owner;
+            private bool _forwarding;
+
+            public MouseWheelFilter(SettingsForm owner)
+            {
+                _owner = owner;
+            }
+
+            public bool PreFilterMessage(ref Message m)
+            {
+                if (_owner == null || _owner.IsDisposed || !_owner.Visible)
+                    return false;
+
+                if (m.Msg == WM_LBUTTONDOWN)
+                {
+                    Control clicked = Control.FromChildHandle(m.HWnd);
+                    if (clicked != null && clicked.FindForm() == _owner)
+                    {
+                        if (FindInputControl(clicked) == null && _owner.ActiveControl != null)
+                        {
+                            _owner.ActiveControl = null;
+                        }
+                    }
+                    return false;
+                }
+
+                if (m.Msg != WM_MOUSEWHEEL || _forwarding)
+                    return false;
+
+                Control msgTarget = Control.FromChildHandle(m.HWnd);
+                if (msgTarget == null || msgTarget.FindForm() != _owner)
+                    return false;
+
+                int lp = unchecked((int)(long)m.LParam);
+                Point screenPt = new Point((short)(lp & 0xFFFF), (short)((lp >> 16) & 0xFFFF));
+
+                Control underCursor = FindControlAtScreenPoint(_owner, screenPt);
+                Control wheelUnderCursor = FindWheelControl(underCursor);
+
+                if (wheelUnderCursor != null && wheelUnderCursor.ContainsFocus)
+                {
+                    if (FindWheelControl(msgTarget) == wheelUnderCursor)
+                        return false;
+
+                    _forwarding = true;
+                    try
+                    {
+                        SendWheelMessage(wheelUnderCursor.Handle, WM_MOUSEWHEEL, m.WParam, m.LParam);
+                    }
+                    finally
+                    {
+                        _forwarding = false;
+                    }
+                    return true;
+                }
+
+                Control wheelTarget = FindWheelControl(msgTarget);
+                bool singleLineEditTarget = (msgTarget is TextBoxBase tb && !tb.Multiline);
+                if (wheelTarget == null && !singleLineEditTarget)
+                    return false;
+
+                BufferedFlowLayoutPanel activeContainer =
+                    (_owner.setupContainer != null && _owner.setupContainer.Visible) ? _owner.setupContainer :
+                    (_owner.labContainer != null && _owner.labContainer.Visible) ? _owner.labContainer : null;
+
+                if (activeContainer != null && activeContainer.IsHandleCreated)
+                {
+                    Point containerClientPt = activeContainer.PointToClient(screenPt);
+                    if (activeContainer.ClientRectangle.Contains(containerClientPt))
+                    {
+                        _forwarding = true;
+                        try
+                        {
+                            SendWheelMessage(activeContainer.Handle, WM_MOUSEWHEEL, m.WParam, m.LParam);
+                        }
+                        finally
+                        {
+                            _forwarding = false;
+                        }
+                    }
+                }
+
+                return true;
+            }
+
+            private static Control FindControlAtScreenPoint(Control root, Point screenPt)
+            {
+                if (root == null || !root.Visible) return null;
+                Point clientPt = root.PointToClient(screenPt);
+                if (!root.ClientRectangle.Contains(clientPt)) return null;
+
+                Control child = root.GetChildAtPoint(clientPt, GetChildAtPointSkip.Invisible | GetChildAtPointSkip.Disabled);
+                if (child != null)
+                {
+                    Control deeper = FindControlAtScreenPoint(child, screenPt);
+                    return deeper ?? child;
+                }
+                return root;
+            }
+
+            private static Control FindWheelControl(Control c)
+            {
+                while (c != null)
+                {
+                    if (c is NumericUpDown || c is ComboBox || c is ModernSlider)
+                        return c;
+                    if (c is Form)
+                        break;
+                    c = c.Parent;
+                }
+                return null;
+            }
+
+            private static Control FindInputControl(Control c)
+            {
+                while (c != null)
+                {
+                    if (c is NumericUpDown || c is ComboBox || c is ModernSlider || c is TextBoxBase)
+                        return c;
+                    if (c is Form)
+                        break;
+                    c = c.Parent;
+                }
+                return null;
             }
         }
 
