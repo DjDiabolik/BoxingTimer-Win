@@ -7,22 +7,22 @@ namespace BoxingTimer
     [DataContract]
     public class AppConfig
     {
-        [DataMember(Name = "phases")]
+        [DataMember(Name = "phases", Order = 0)]
         public List<PhaseConfig> Phases { get; set; } = new List<PhaseConfig>();
 
-        [DataMember(Name = "theme")]
+        [DataMember(Name = "theme", Order = 1)]
         public ThemeConfig Theme { get; set; } = new ThemeConfig();
 
-        [DataMember(Name = "audio")]
+        [DataMember(Name = "audio", Order = 2)]
         public AudioSettings Audio { get; set; } = new AudioSettings();
 
-        [DataMember(Name = "volume")]
+        [DataMember(Name = "volume", Order = 3)]
         public double Volume { get; set; } = 0.7;
 
-        [DataMember(Name = "voiceEnabled")]
+        [DataMember(Name = "voiceEnabled", Order = 4)]
         public bool VoiceEnabled { get; set; } = false;
 
-        [DataMember(Name = "window", EmitDefaultValue = false)]
+        [DataMember(Name = "window", Order = 5, EmitDefaultValue = false)]
         public WindowConfig Window { get; set; }
 
         public static AppConfig CreateDefault()
@@ -109,35 +109,35 @@ namespace BoxingTimer
     [DataContract]
     public class PhaseConfig
     {
-        [DataMember(Name = "type")]
+        [DataMember(Name = "type", Order = 0)]
         public string Type { get; set; } = "fight";
 
-        [DataMember(Name = "dur")]
+        [DataMember(Name = "dur", Order = 1)]
         public int Dur { get; set; } = 60;
 
-        [DataMember(Name = "label")]
+        [DataMember(Name = "label", Order = 2)]
         public string Label { get; set; } = "";
 
-        [DataMember(Name = "random", EmitDefaultValue = false)]
+        [DataMember(Name = "random", Order = 3, EmitDefaultValue = false)]
         public RandomConfig Random { get; set; }
 
-        [DataMember(Name = "tickEnd", EmitDefaultValue = false)]
+        [DataMember(Name = "tickEnd", Order = 4, EmitDefaultValue = false)]
         public ToggleConfig TickEnd { get; set; }
 
-        [DataMember(Name = "warning", EmitDefaultValue = false)]
+        [DataMember(Name = "warning", Order = 5, EmitDefaultValue = false)]
         public ToggleConfig Warning { get; set; }
     }
 
     [DataContract]
     public class RandomConfig
     {
-        [DataMember(Name = "active")]
+        [DataMember(Name = "active", Order = 0)]
         public bool Active { get; set; }
 
-        [DataMember(Name = "min")]
+        [DataMember(Name = "min", Order = 1)]
         public int Min { get; set; } = 5;
 
-        [DataMember(Name = "max")]
+        [DataMember(Name = "max", Order = 2)]
         public int Max { get; set; } = 10;
     }
 
@@ -163,13 +163,13 @@ namespace BoxingTimer
     [DataContract]
     public class AudioSettings
     {
-        [DataMember(Name = "gong")]
+        [DataMember(Name = "gong", Order = 0)]
         public SoundChannelConfig Gong { get; set; }
 
-        [DataMember(Name = "tick")]
+        [DataMember(Name = "tick", Order = 1)]
         public SoundChannelConfig Tick { get; set; }
 
-        [DataMember(Name = "sprint")]
+        [DataMember(Name = "sprint", Order = 2)]
         public SoundChannelConfig Sprint { get; set; }
 
         public static AudioSettings CreateDefault() => new AudioSettings
@@ -183,29 +183,29 @@ namespace BoxingTimer
     [DataContract]
     public class SoundChannelConfig
     {
-        [DataMember(Name = "type")]
+        [DataMember(Name = "type", Order = 0)]
         public string Type { get; set; } = "square";
 
-        [DataMember(Name = "freq")]
+        [DataMember(Name = "freq", Order = 1)]
         public int Freq { get; set; } = 440;
 
-        [DataMember(Name = "vol")]
+        [DataMember(Name = "vol", Order = 2)]
         public double Vol { get; set; } = 1.0;
     }
 
     [DataContract]
     public class ExportPackage
     {
-        [DataMember(Name = "config")]
+        [DataMember(Name = "config", Order = 0)]
         public AppConfig Config { get; set; }
 
-        [DataMember(Name = "presets", EmitDefaultValue = false)]
+        [DataMember(Name = "presets", Order = 1, EmitDefaultValue = false)]
         public Dictionary<string, AppConfig> Presets { get; set; }
 
-        [DataMember(Name = "exportType")]
+        [DataMember(Name = "exportType", Order = 2)]
         public string ExportType { get; set; }
 
-        [DataMember(Name = "presetName", EmitDefaultValue = false)]
+        [DataMember(Name = "presetName", Order = 3, EmitDefaultValue = false)]
         public string PresetName { get; set; }
     }
 }

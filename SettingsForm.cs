@@ -455,7 +455,9 @@ namespace BoxingTimer
                     btnOverwrite.Anchor = AnchorStyles.Top | AnchorStyles.Right;
                     btnOverwrite.Click += (s, e) =>
                     {
-                        StorageManager.Presets[name] = StorageManager.Clone(StorageManager.CurrentConfig);
+                        var presetCopy = StorageManager.Clone(StorageManager.CurrentConfig);
+                        presetCopy.Window = null;
+                        StorageManager.Presets[name] = presetCopy;
                         StorageManager.PresetDirty = false;
                         StorageManager.Save(true);
                         RenderPresets();
@@ -874,7 +876,9 @@ namespace BoxingTimer
                 if (MessageBox.Show($"Sovrascrivere il preset \"{name}\"?", "Conferma", MessageBoxButtons.YesNo) != DialogResult.Yes)
                     return;
             }
-            StorageManager.Presets[name] = StorageManager.Clone(StorageManager.CurrentConfig);
+            var presetCopy = StorageManager.Clone(StorageManager.CurrentConfig);
+            presetCopy.Window = null;
+            StorageManager.Presets[name] = presetCopy;
             txtNewPreset.Text = "";
             StorageManager.PresetDirty = false;
             LoadPreset(name);
@@ -982,16 +986,22 @@ namespace BoxingTimer
                             foreach (var kv in pkg.Presets)
                             {
                                 if (!StorageManager.IsValidConfig(kv.Value)) continue;
+                                kv.Value.Window = null;
                                 if (!StorageManager.Presets.ContainsKey(kv.Key))
                                 {
                                     StorageManager.Presets[kv.Key] = kv.Value;
                                 }
-                                else if (StorageManager.Serialize(StorageManager.Presets[kv.Key]) != StorageManager.Serialize(kv.Value))
+                                else
                                 {
-                                    string finalName = kv.Key;
-                                    int c = 1;
-                                    while (StorageManager.Presets.ContainsKey(finalName)) finalName = $"{kv.Key} ({c++})";
-                                    StorageManager.Presets[finalName] = kv.Value;
+                                    var existingNoWin = StorageManager.Clone(StorageManager.Presets[kv.Key]);
+                                    existingNoWin.Window = null;
+                                    if (StorageManager.Serialize(existingNoWin) != StorageManager.Serialize(kv.Value))
+                                    {
+                                        string finalName = kv.Key;
+                                        int c = 1;
+                                        while (StorageManager.Presets.ContainsKey(finalName)) finalName = $"{kv.Key} ({c++})";
+                                        StorageManager.Presets[finalName] = kv.Value;
+                                    }
                                 }
                             }
                         }
